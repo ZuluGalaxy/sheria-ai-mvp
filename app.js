@@ -144,7 +144,7 @@
   var OCR = /^(Maandishi ya OCR|OCR text)/;
   function transBox(x, t) {
     var b = el("div", "trans");
-    b.appendChild(el("p", "transtag", t.trans + (x.review === "pending" ? " · " + t.transPending : "")));
+    b.appendChild(el("p", "transtag", t.trans + (x.review !== "advocate_ok" ? " · " + t.transPending : "")));
     b.appendChild(el("p", "transtext", x.text));
     return b;
   }

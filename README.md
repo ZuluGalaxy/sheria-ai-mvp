@@ -4,4 +4,4 @@ A public test of the Sheria A.I. legal assistant for Tanzania, for the team and 
 
 - Answers come from the official texts of 32 Tanzanian laws (corpus mvp-v1), searched in the browser. Nothing typed leaves the device.
 - **This is a test: the answers are not legal advice and have not been checked by an advocate.** Do not type names, phone numbers or ID numbers.
-- Built 2026-12-27 from commit 79188e2 of the engineering repository.
+- Built 2026-12-27 from commit 8e6e6a8 of the engineering repository.
