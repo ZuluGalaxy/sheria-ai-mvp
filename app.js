@@ -10,7 +10,7 @@
       privacy: "Usiandike majina wala namba.",
       privacyFull: "Usiandike jina lako wala la mtu mwingine, namba ya simu, wala namba ya kitambulisho (NIDA, TIN). Eleza tu kilichotokea.",
       tag: "Majaribio · si ushauri wa kisheria", more: "Uliza zaidi kuhusu hili…", again: "Swali Jipya", law: "Kifungu chote", lessLaw: "Ficha kifungu",
-      says: "inasema:", readSw: "Soma kwa Kiswahili", hideSw: "Ficha tafsiri", check: "Maandishi yanasubiri ukaguzi", menu: "Menyu", help: "Msaada",
+      says: "inasema:", readSw: "Soma kwa Kiswahili", hideSw: "Soma kwa Kiingereza", check: "Maandishi yanasubiri ukaguzi", menu: "Menyu", help: "Msaada",
       mNew: "Swali Jipya", mHome: "Nyumbani", mAdvocate: "Ongea Na Wakili", mLaw: "Sheria", mLaws: "Sheria Na Kanuni", soon: "Inakuja", mTopics: "Mada",
       mTerms: "Masharti Na Sera Ya Faragha", mAbout: "Kuhusu Sheria A.I.",
       introTitle: "Karibu Sheria A.I.", introBody: ["Majibu yanatoka kwenye sheria rasmi. Si ushauri wa kisheria."], start: "Anza",
@@ -158,10 +158,11 @@
     // Check notes about the source (OCR) sit behind "Kifungu chote", with a short marker here; other badges stay in view
     var notes = (a.badges || []).filter(function (b) { return OCR.test(b); }), shown = (a.badges || []).filter(function (b) { return !OCR.test(b); });
     if (notes.length) card.appendChild(el("p", "marker", "⚠ " + t.check));
-    // UX-006 (founder, 27 Dec): the official text of the law is always in view, as the MVP always did; on a Kiswahili screen,
-    // "Soma kwa Kiswahili" shows the labelled Kiswahili translation of the quote, the full section and the next step's rule
+    // UX-006 (founder, 27 Dec): one version of the law on screen at a time. The official English shows first; on a Kiswahili screen
+    // "Soma kwa Kiswahili" swaps it for the Kiswahili translation (quote, full section, next step's rule), and "Soma kwa Kiingereza"
+    // swaps back. English text that has a translation carries the class "hasw"; the citation line stays in view in both states.
     var sw = r.lang === "sw" ? a.quote_sw : null;
-    card.appendChild(el("blockquote", "quote", a.quote));
+    card.appendChild(el("blockquote", "quote" + (sw ? " hasw" : ""), a.quote));
     var swBtn = null;
     if (sw) {
       card.appendChild(transBox(sw, t));
@@ -179,7 +180,7 @@
     if (hasFull || notes.length || draft || primary) {
       full = el("div", "fulltext"); full.hidden = true; full.setAttribute("aria-label", t.official);
       if (hasFull) {
-        full.appendChild(el("blockquote", "quote", a.full_text));
+        full.appendChild(el("blockquote", "quote" + (fsw ? " hasw" : ""), a.full_text));
         if (fsw) full.appendChild(transBox(fsw, t));
       }
       notes.forEach(function (b) { full.appendChild(el("p", "badge", b)); });
@@ -198,7 +199,9 @@
     var wrap = el("div", "replies");
     wrap.appendChild(botRow(card));
     // The next step is its own short card under the answer
-    var next = el("div", "bubble card nextcard"); next.appendChild(el("p", null, r.next_step.text.replace(/:\s*$/, nq ? ":" : ".") + nq));
+    var next = el("div", "bubble card nextcard"), np = el("p", null, r.next_step.text.replace(/:\s*$/, nq ? ":" : "."));
+    if (nq) np.appendChild(el("span", nsw ? "hasw" : null, nq));
+    next.appendChild(np);
     if (nsw && nq) next.appendChild(transBox(r.next_step.quote_sw, t));
     wrap.appendChild(botRow(next));
     if (swBtn) swBtn.addEventListener("click", function () {

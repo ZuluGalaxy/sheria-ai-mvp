@@ -119,12 +119,13 @@ button { cursor: pointer; }
 .loading { position: absolute; inset: 0; z-index: 10; background: var(--paper); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; font-size: 16px; color: var(--muted); }
 .spinner { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--green); animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-/* Unofficial Kiswahili rendering of the cited law (Sprint 8): shown above the official English, never cited */
+/* Kiswahili translation of the cited law (Sprint 8): display-only, never cited */
 .trans { margin: 0; padding: 10px 12px; border-left: 3px solid var(--green); background: #EEF5F0; border-radius: 0 8px 8px 0; }
 .transtag { margin: 0 0 4px; font-size: 12px; line-height: 1.4; color: var(--muted2); }
 .transtext { margin: 0; font-size: 15px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .oflabel { margin: 10px 0 4px; font-size: 12px; line-height: 1.4; color: var(--muted2); }
 .fulltext { display: flex; flex-direction: column; gap: 6px; }
-/* UX-006: Kiswahili renderings appear only after "Soma kwa Kiswahili" */
+/* UX-006 (founder, 27 Dec): one version at a time; "Soma kwa Kiswahili" swaps the English for the Kiswahili, and back */
 .replies:not(.showsw) .trans { display: none; }
+.replies.showsw .hasw { display: none; }
 .readsw { align-self: flex-start; border: 0; background: transparent; color: var(--green2); min-height: 44px; padding: 0 2px; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
