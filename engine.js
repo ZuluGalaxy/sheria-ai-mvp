@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 1ebbe49). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 4a72193). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -68,7 +68,7 @@
   const TOPIC_TERMS = {
     labour: ["kazi", "mwajiri", "mfanyakazi", "wafanyakazi", "ajira", "mshahara", "cma", "likizo", "notisi", "kiinua", "mgomo", "nidhamu", "fukuz",
       "achishw", "achish", "makato", "kujiuzulu", "employ", "dismiss", "terminat", "fired", "wage", "salary", "leave", "overtime", "severance",
-      "strike", "union", "labour", "labor", "worker", "job", "maternity", "paternity", "retrench", "deduction", "probation", "resign", "arbitrat", "mediat",
+      "strike", "union", "labour", "labor", "worker", "job", "saa za ziada", "muda wa ziada", "maternity", "paternity", "retrench", "deduction", "probation", "resign", "arbitrat", "mediat",
       "ajiri"],   // Run 20: "kuajiriwa", "kuajiri" (to be employed, to employ) name the subject too
     land: ["ardhi", "shamba", "mashamba", "kiwanja", "viwanja", "mpaka wa", "hatimiliki", "hati miliki", "mpangaji", "kodi ya nyumba", "land",
       "plot", "boundary", "title deed", "tenant", "landlord", "lease", "dlht"],
@@ -160,7 +160,14 @@
       GLOSSARY.forEach(g => { const m = g.sw.find(w => s.includes(w)) || (SETTINGS.swForms ? g.sw.find(w => swPhraseIn(w, words)) : null);
         if (m) hits.push({ sw: m, en: g.en }); });
       SYNONYMS.forEach(g => { const m = g.en_user.find(w => s.includes(w)); if (m) hits.push({ sw: m, en: g.en }); });
-      return hits;
+      // The longest phrase wins (issue #64): "muda wa" (a time limit) is dropped where it only occurs inside "muda wa ziada"
+      // (overtime) matched by another entry, so an overtime question is not sent to the CMA time limits
+      const inside = (w, long) => { let i = s.indexOf(w); if (i < 0) return false;
+        for (; i >= 0; i = s.indexOf(w, i + 1)) { let j = s.indexOf(long), cover = false;
+          for (; j >= 0; j = s.indexOf(long, j + 1)) if (j <= i && i + w.length <= j + long.length) { cover = true; break; }
+          if (!cover) return false; }
+        return true; };
+      return hits.filter(h => !hits.some(o => o !== h && o.sw.length > h.sw.length && o.sw.includes(h.sw) && inside(h.sw, o.sw)));
     }
 
     // ---- Index: TF-IDF over heading (weighted x3), text and aliases. Kiswahili reaches the English text only through
@@ -403,7 +410,10 @@
         // named by the amending law itself (Act 4/2025 for labour, the Finance Act, 2026 for the Land Act)
         card.amendments.push({ rec, what: a.what, mapping: a.mapping, warning: M.amend(lawName(rec, lang)) }); card.cites.push(rec);
       });
-      if (lang === "sw" && top.explainer_sw) card.explainer = { text: top.explainer_sw, status: top.explainer_status || "" };
+      // Issue #66: the one draft explainer (GN 64/2007 r.10) describes the rule's first subsection (30 days for dismissal), so it is
+      // shown only when that subsection, or a single-subsection section, is quoted; r.10(2) (60 days, other disputes) gets none
+      const firstSub = (subsections(top.text)[0] || {}).label;
+      if (lang === "sw" && top.explainer_sw && (sub.only || !sub.label || sub.label === firstSub)) card.explainer = { text: top.explainer_sw, status: top.explainer_status || "" };
       const r10 = byKey.get("tz-gn-2007-64|10");
       if (isTermination(q) && r10 && CITABLE.has(r10.text_status)) {
         const first = subsections(r10.text)[0].text;
