@@ -15,7 +15,7 @@
       if (!e || !en) return null;
       const sub = e.subs.find(s => s.en.trim() === en);
       const text = sub ? sub.sw : e.subs.map(s => s.en).join("\n").trim() === en ? e.subs.map(s => s.sw).join("\n") : null;
-      return text ? { text, heading: e.heading_sw, status: "unofficial_translation", review: e.review } : null;
+      return text ? { text, heading: e.heading_sw, status: e.status || "unofficial_translation", review: e.review, source: e.source || "" } : null;
     }
     const KIND = { answered: "answer", refer_no_citable_source: "referral", refer_not_loaded: "referral", blocked_citation_check: "referral",
       refuse_unknown_authority: "refusal" };

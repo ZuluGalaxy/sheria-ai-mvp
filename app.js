@@ -23,7 +23,7 @@
       aboutBody: ["Sheria A.I. ni msaidizi wa kisheria wa Kiswahili kwa Tanzania. Hujibu kwa kunukuu kifungu halisi cha sheria, au husema wazi isipoweza kujibu, na kukupa hatua inayofuata."],
       soonTitle: "Sheria Na Kanuni", soonBody: ["Inakuja hivi karibuni: kusoma sheria, kanuni na matangazo kwa jina na kifungu."],
       notSure: "Sina uhakika wa kutosha kujibu hili, kwa hiyo sitabahatisha.",
-      showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)", trans: "Tafsiri isiyo rasmi · Unofficial translation", transPending: "haijakaguliwa na wakili", officialEn: "Maandishi rasmi (Kiingereza):",
+      showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)", trans: "Tafsiri isiyo rasmi · Unofficial translation", transOfficial: "Tafsiri rasmi ya Kiswahili · Official Kiswahili version", transPending: "haijakaguliwa na wakili", officialEn: "Maandishi rasmi (Kiingereza):",
       amended: "Imerekebishwa", draft: "Maelezo rahisi ni rasimu: yanasubiri ukaguzi wa wakili.", empty: "Andika swali lako kwanza.", tooLong: "Swali ni refu mno: tumia herufi zisizozidi 2,000.",
       sheetBody: "Huduma ya kuongea na wakili haijaanza katika toleo hili la majaribio. Kwa sasa, wasiliana na wakili au msaidizi wa kisheria (paralegal) wa eneo lako.",
       close: "Sawa", failed: "Imeshindikana kupakia sheria. Funga ukurasa kisha ujaribu tena.",
@@ -48,7 +48,7 @@
       aboutBody: ["Sheria A.I. is a Kiswahili-first legal assistant for Tanzania. It answers by quoting the exact section of the law, or says plainly when it cannot answer, and gives you a next step."],
       soonTitle: "Laws And Regulations", soonBody: ["Coming soon: read laws, regulations and notices by title and section."],
       notSure: "I’m not sure enough to answer this, so I won’t guess.",
-      showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law", trans: "Unofficial Kiswahili translation", transPending: "not yet checked by an advocate", officialEn: "Official text:",
+      showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law", trans: "Unofficial Kiswahili translation", transOfficial: "Official Kiswahili version", transPending: "not yet checked by an advocate", officialEn: "Official text:",
       amended: "Amended", draft: "The plain explanation is a draft, awaiting an advocate's review.", empty: "Please type your question first.", tooLong: "The question is too long: use at most 2,000 characters.",
       sheetBody: "Talking to an advocate is not available in this test version yet. For now, contact an advocate or a paralegal near you.",
       close: "OK", failed: "The laws could not be loaded. Close the page and try again.",
@@ -144,7 +144,9 @@
   var OCR = /^(Maandishi ya OCR|OCR text)/;
   function transBox(x, t) {
     var b = el("div", "trans");
-    b.appendChild(el("p", "transtag", t.trans + (x.review !== "advocate_ok" ? " · " + t.transPending : "")));
+    // An official Kiswahili version (GN 711/2020 for Cap. 407) is labelled as official; a rendering as unofficial
+    b.appendChild(el("p", "transtag", x.status === "official_translation" ? t.transOfficial + (x.source ? " · " + x.source : "")
+      : t.trans + (x.review !== "advocate_ok" ? " · " + t.transPending : "")));
     b.appendChild(el("p", "transtext", x.text));
     return b;
   }
