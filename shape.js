@@ -1,13 +1,22 @@
 // The public reply shape of /v1/ask (docs/api_contract.md, "Ask"), shared by the API worker (engine/worker.js) and the
 // public MVP web app (ui/), so both turn the engine's trace into the same reply. Plain JavaScript: Node require() or a browser
-// <script> (window.SheriaShape). makeShaper(registry) takes the registry's records (data-registry).
+// <script> (window.SheriaShape). makeShaper(registry, renderings) takes the registry's records (data-registry) and,
+// optionally, the checked Kiswahili renderings (eval/check_translations.js, check().ok): display-only, never cited.
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.SheriaShape = factory();
 }(typeof self !== "undefined" ? self : this, function () {
   const API_VERSION = "1.0";
-  function makeShaper(registry) {
-    const REG = new Map(registry.map(r => [r.law_id, r]));
+  function makeShaper(registry, renderings) {
+    const REG = new Map(registry.map(r => [r.law_id, r])), SW = renderings || {};
+    // The unofficial Kiswahili of exactly the English shown: one subsection, or the whole section. Null when there is none.
+    function rendering(rec, english) {
+      const e = rec && SW[rec.law_id + "|" + rec.section_ref], en = String(english || "").trim();
+      if (!e || !en) return null;
+      const sub = e.subs.find(s => s.en.trim() === en);
+      const text = sub ? sub.sw : e.subs.map(s => s.en).join("\n").trim() === en ? e.subs.map(s => s.sw).join("\n") : null;
+      return text ? { text, heading: e.heading_sw, status: "unofficial_translation", review: e.review } : null;
+    }
     const KIND = { answered: "answer", refer_no_citable_source: "referral", refer_not_loaded: "referral", blocked_citation_check: "referral",
       refuse_unknown_authority: "refusal" };
 
@@ -38,7 +47,8 @@
         const c = t.card;
         const plain = c.ai ? { text: c.ai.text, source: "ai", status: "model wording, checked by code; not reviewed by an advocate" }
           : c.explainer ? { text: c.explainer.text, source: "explainer", status: c.explainer.status } : null;
-        out.answer = { lead: c.lead, quote: c.quote, full_text: c.full, plain, badges: c.badges || [] };
+        out.answer = { lead: c.lead, quote: c.quote, full_text: c.full, plain, badges: c.badges || [],
+          quote_sw: rendering(c.primary, c.quote), full_text_sw: rendering(c.primary, c.full) };
         out.citations.push(citation(c.primary, "primary"));
         (c.amendments || []).forEach(a => {
           out.citations.push(citation(a.rec, "amendment"));
@@ -48,7 +58,7 @@
         const n = c.next || {};
         if (n.rec) out.citations.push(citation(n.rec, "next_step", { quote: n.quote || "" }));
         // The page shows "Next step:" before the engine's text; a referral's text already starts with it
-        out.next_step = { text: (t.lang === "sw" ? "Hatua inayofuata: " : "Next step: ") + (n.text || ""), quote: n.quote || null, citation: n.rec ? { law_id: n.rec.law_id, section_ref: n.rec.section_ref, label: label(n.rec.law_id, n.rec.section_ref) } : null };
+        out.next_step = { text: (t.lang === "sw" ? "Hatua inayofuata: " : "Next step: ") + (n.text || ""), quote: n.quote || null, quote_sw: n.rec ? rendering(n.rec, n.quote) : null, citation: n.rec ? { law_id: n.rec.law_id, section_ref: n.rec.section_ref, label: label(n.rec.law_id, n.rec.section_ref) } : null };
         // Only what the engine's citation check passed is returned
         // and each section once, under its first role (the main quote can also be the next step's rule)
         const passed = new Set((t.citations || []).map(([l, r]) => l + "|" + r)), seen = new Set();

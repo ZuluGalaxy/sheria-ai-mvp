@@ -7,10 +7,23 @@
     sw: {
       hello: "Habari!", homeTitle: "Una swali la kisheria?", topicsLabel: "Mada", inputPh: "Andika swali lako…", send: "Tuma", back: "Rudi",
       advocate: "Ongea na wakili", lawyer: "Wakili", ask: "Swali lako", prompt: "Chagua swali, au andika lako:",
-      privacy: "Usiandike jina lako, namba ya simu wala namba ya kitambulisho.",
-      notice: "Majaribio: majibu haya si ushauri wa kisheria na hayajakaguliwa na wakili. Usiandike jina, simu au namba ya kitambulisho.",
+      privacy: "Usiandike majina wala namba.",
+      privacyFull: "Usiandike jina lako wala la mtu mwingine, namba ya simu, wala namba ya kitambulisho (NIDA, TIN). Eleza tu kilichotokea.",
+      tag: "Majaribio · si ushauri wa kisheria", more: "Uliza zaidi kuhusu hili…", again: "Swali Jipya", law: "Kifungu chote", lessLaw: "Ficha kifungu",
+      says: "inasema:", check: "Maandishi yanasubiri ukaguzi", menu: "Menyu", help: "Msaada",
+      mNew: "Swali Jipya", mHome: "Nyumbani", mAdvocate: "Ongea Na Wakili", mLaw: "Sheria", mLaws: "Sheria Na Kanuni", soon: "Inakuja", mTopics: "Mada",
+      mTerms: "Masharti Na Sera Ya Faragha", mAbout: "Kuhusu Sheria A.I.",
+      introTitle: "Karibu Sheria A.I.", introBody: ["Majibu yanatoka kwenye sheria rasmi. Si ushauri wa kisheria."], start: "Anza",
+      termsTitle: "Masharti na sera ya faragha",
+      termsBody: ["Hili ni toleo la majaribio. Majibu yake ni taarifa, si ushauri wa kisheria, na hayajakaguliwa na wakili. Kwa jambo lako mwenyewe, ongea na wakili.",
+        "Kila jibu linanukuu maandishi rasmi ya sheria na kifungu chake. Maandishi rasmi ya sheria nyingi ni ya Kiingereza; tafsiri ya Kiswahili, ikionyeshwa, si rasmi.",
+        "Usiandike jina lako wala la mtu mwingine, namba ya simu, wala namba ya kitambulisho (NIDA, TIN).",
+        "Unachoandika kinabaki kwenye simu yako: hakitumwi popote wala hakihifadhiwi."],
+      aboutTitle: "Kuhusu Sheria A.I.",
+      aboutBody: ["Sheria A.I. ni msaidizi wa kisheria wa Kiswahili kwa Tanzania. Hujibu kwa kunukuu kifungu halisi cha sheria, au husema wazi isipoweza kujibu, na kukupa hatua inayofuata."],
+      soonTitle: "Sheria Na Kanuni", soonBody: ["Inakuja hivi karibuni: kusoma sheria, kanuni na matangazo kwa jina na kifungu."],
       notSure: "Sina uhakika wa kutosha kujibu hili, kwa hiyo sitabahatisha.",
-      showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)",
+      showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)", trans: "Tafsiri isiyo rasmi · Unofficial translation", transPending: "haijakaguliwa na wakili", officialEn: "Maandishi rasmi (Kiingereza):",
       amended: "Imerekebishwa", draft: "Maelezo rahisi ni rasimu: yanasubiri ukaguzi wa wakili.", empty: "Andika swali lako kwanza.", tooLong: "Swali ni refu mno: tumia herufi zisizozidi 2,000.",
       sheetBody: "Huduma ya kuongea na wakili haijaanza katika toleo hili la majaribio. Kwa sasa, wasiliana na wakili au msaidizi wa kisheria (paralegal) wa eneo lako.",
       close: "Sawa", failed: "Imeshindikana kupakia sheria. Funga ukurasa kisha ujaribu tena.",
@@ -19,10 +32,23 @@
     en: {
       hello: "Hello!", homeTitle: "Got a legal question?", topicsLabel: "Topics", inputPh: "Type your question…", send: "Send", back: "Back",
       advocate: "Talk to an advocate", lawyer: "Advocate", ask: "Your question", prompt: "Pick a question, or type your own:",
-      privacy: "Do not type your name, phone number or ID number.",
-      notice: "Test version: these answers are not legal advice and have not been checked by an advocate. Do not type your name, phone or ID number.",
+      privacy: "Do not type names or numbers.",
+      privacyFull: "Do not type your name or anyone else's, a phone number, or an ID number (NIDA, TIN). Just say what happened.",
+      tag: "Test · not legal advice", more: "Ask more about this…", again: "New Question", law: "Full section", lessLaw: "Hide the section",
+      says: "says:", check: "Text awaiting review", menu: "Menu", help: "Help",
+      mNew: "New Question", mHome: "Home", mAdvocate: "Talk To An Advocate", mLaw: "Law", mLaws: "Laws And Regulations", soon: "Coming soon", mTopics: "Topics",
+      mTerms: "Terms And Privacy Policy", mAbout: "About Sheria A.I.",
+      introTitle: "Welcome to Sheria A.I.", introBody: ["Answers come from the official law. This is not legal advice."], start: "Start",
+      termsTitle: "Terms and privacy policy",
+      termsBody: ["This is a test version. Its answers are information, not legal advice, and have not been checked by an advocate. For your own matter, talk to an advocate.",
+        "Every answer quotes the official text of the law and its section. The official text of most laws is in English; a Kiswahili translation, where shown, is not official.",
+        "Do not type your name or anyone else's, a phone number, or an ID number (NIDA, TIN).",
+        "What you type stays on your phone: it is not sent anywhere or stored."],
+      aboutTitle: "About Sheria A.I.",
+      aboutBody: ["Sheria A.I. is a Kiswahili-first legal assistant for Tanzania. It answers by quoting the exact section of the law, or says plainly when it cannot answer, and gives you a next step."],
+      soonTitle: "Laws And Regulations", soonBody: ["Coming soon: read laws, regulations and notices by title and section."],
       notSure: "I’m not sure enough to answer this, so I won’t guess.",
-      showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law",
+      showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law", trans: "Unofficial Kiswahili translation", transPending: "not yet checked by an advocate", officialEn: "Official text:",
       amended: "Amended", draft: "The plain explanation is a draft, awaiting an advocate's review.", empty: "Please type your question first.", tooLong: "The question is too long: use at most 2,000 characters.",
       sheetBody: "Talking to an advocate is not available in this test version yet. For now, contact an advocate or a paralegal near you.",
       close: "OK", failed: "The laws could not be loaded. Close the page and try again.",
@@ -39,7 +65,7 @@
   var TOPICS = (window.SHERIA_TOPICS || []);
   var LAW_MARK = "M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z";
 
-  var lang = "sw", topic = null, E = null, S = null;
+  var lang = "sw", topic = null, E = null, S = null, answered = false, sheetFrom = null;
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function svg(d, size, stroke) {
@@ -58,11 +84,10 @@
     document.querySelectorAll("[data-aria]").forEach(function (n) { n.setAttribute("aria-label", t[n.getAttribute("data-aria")]); });
     ["home-ask", "chat-ask"].forEach(function (id) { $(id).placeholder = t.inputPh; });
     document.querySelectorAll(".lang button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
-    $("notice").textContent = t.notice;
     $("back").setAttribute("aria-label", t.back);
+    $("chat-ask").placeholder = answered ? t.more : t.inputPh;
     $("chat-title").textContent = topic ? topic[lang].name : t.ask;
-    if (window.SHERIA_BUILD) $("version").textContent = t.version(window.SHERIA_BUILD);
-    renderTopics();
+    renderTopics(); renderMenuTopics();
   }
   function renderTopics() {
     var box = $("topics"); box.textContent = "";
@@ -74,12 +99,23 @@
       box.appendChild(b);
     });
   }
+  function renderMenuTopics() {
+    var box = $("menu-topics"); box.textContent = "";
+    TOPICS.forEach(function (tp) {
+      var b = el("button", "it"); b.type = "button"; b.appendChild(svg(ICON[tp.id], 18)); b.appendChild(el("span", null, tp[lang].name));
+      b.addEventListener("click", function () { closeMenu(); openChat(tp); });
+      box.appendChild(b);
+    });
+  }
+  function openMenu() { $("drawer").hidden = false; $("menu-btn").setAttribute("aria-expanded", "true"); var f = $("drawer").querySelector(".it"); if (f) f.focus(); }
+  function closeMenu() { $("drawer").hidden = true; $("menu-btn").setAttribute("aria-expanded", "false"); }
+  function newQuestion() { openChat(null); $("chat-ask").focus(); }
   function show(screen) {
     $("home").hidden = screen !== "home"; $("chat").hidden = screen !== "chat";
     $("brand").hidden = screen !== "home"; $("back").hidden = screen !== "chat";
   }
   function openChat(tp) {
-    topic = tp || null; $("msgs").textContent = ""; show("chat"); applyLang();
+    topic = tp || null; answered = false; $("msgs").textContent = ""; show("chat"); applyLang();
     if (topic) {
       $("msgs").appendChild(botRow(el("div", "bubble", T[lang].prompt)));
       var chips = el("div", "chips"); chips.id = "chips";
@@ -93,45 +129,78 @@
   }
   function scrollEnd() { var m = $("msgs"); m.scrollTop = m.scrollHeight; }
 
-  function citeChip(c, lg) {
-    var b = el("div", "cite"); b.appendChild(svg("M6 3h9l4 4v14H6zM14 3v5h5", 14));
-    var title = lg === "sw" && c.law_title_sw ? c.law_title_sw : c.law_title_en;
-    b.appendChild(el("span", null, c.label + " · " + title));
+  // The law and section come from the engine's own lead ("Kwa mujibu wa X, kifungu 34(6), maandishi rasmi yanasema:"),
+  // shown as "X, kifungu 34(6), inasema:", with the short label (rule 1) and the English title while the Kiswahili one is a draft
+  function saysLine(a, c, lg, t) {
+    var m = /^(?:Kwa mujibu wa|Under the) (.+), (?:maandishi rasmi yanasema|the official text says):\s*$/.exec(a.lead || "");
+    var text = m ? m[1] + ", " + t.says : a.lead;
+    if (c && lg === "sw" && c.law_title_sw && /^draft/.test(c.law_title_sw_status || "") && c.law_title_en && text.indexOf(c.law_title_sw) === 0)
+      text = c.law_title_sw + " (" + c.law_title_en + ")" + text.slice(c.law_title_sw.length);
+    var b = el("div", "says");
+    if (c) { var chip = el("span", "cite"); chip.appendChild(svg("M6 3h9l4 4v14H6zM14 3v5h5", 14)); chip.appendChild(el("span", null, c.label)); b.appendChild(chip); }
+    b.appendChild(el("p", null, text));
+    return b;
+  }
+  var OCR = /^(Maandishi ya OCR|OCR text)/;
+  function transBox(x, t) {
+    var b = el("div", "trans");
+    b.appendChild(el("p", "transtag", t.trans + (x.review === "pending" ? " · " + t.transPending : "")));
+    b.appendChild(el("p", "transtext", x.text));
     return b;
   }
   function answerCard(r) {
     var t = T[r.lang] || T[lang], a = r.answer, card = el("div", "bubble card");
     if (a.plain && a.plain.text) card.appendChild(el("p", "plain", a.plain.text));
-    card.appendChild(el("p", "lead", a.lead));
     var primary = r.citations.filter(function (c) { return c.role === "primary"; })[0];
-    if (primary) card.appendChild(citeChip(primary, r.lang));
-    var q = el("blockquote", "quote", a.quote); card.appendChild(q);
-    (r.amendments || []).forEach(function (m) { card.appendChild(el("p", "amend", t.amended + ": " + (m.warning || m.label))); });
-    (a.badges || []).forEach(function (b) { card.appendChild(el("p", "badge", b)); });
-    if (a.plain && a.plain.text) card.appendChild(el("p", "status", a.plain.source === "explainer" ? t.draft : a.plain.status));
-    // The next step's rule is quoted only when it is not the section already quoted above
-    var nq = r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim() ? " " + r.next_step.quote : "";
-    var next = el("p", "next"); next.textContent = r.next_step.text.replace(/:\s*$/, nq ? ":" : ".") + nq;
-    card.appendChild(next);
+    card.appendChild(saysLine(a, primary, r.lang, t));
+    // Check notes about the source (OCR) sit behind "Kifungu chote", with a short marker here; other badges stay in view
+    var notes = (a.badges || []).filter(function (b) { return OCR.test(b); }), shown = (a.badges || []).filter(function (b) { return !OCR.test(b); });
+    if (notes.length) card.appendChild(el("p", "marker", "⚠ " + t.check));
+    // Kiswahili screen: the unofficial rendering first, labelled, then the official English, which stays the text cited
+    var sw = r.lang === "sw" ? a.quote_sw : null;
+    if (sw) { card.appendChild(transBox(sw, t)); card.appendChild(el("p", "oflabel", t.officialEn)); }
+    card.appendChild(el("blockquote", "quote", a.quote));
+    // Amendment warnings stay in view: they change what the law says
+    (r.amendments || []).forEach(function (m) { card.appendChild(el("p", "amend", t.amended + ": " + String(m.warning || m.label).replace(/^(Onyo|Warning):\s*/i, ""))); });
+    shown.forEach(function (b) { card.appendChild(el("p", "badge", b)); });
+    var nsw = r.lang === "sw" && r.next_step.quote_sw ? r.next_step.quote_sw.text : "";
+    var nq = r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim() ? " " + (nsw || r.next_step.quote) : "";
+    var fsw = r.lang === "sw" ? a.full_text_sw : null, nen = nsw && nq ? r.next_step.quote : "";
+    var hasFull = a.full_text && a.full_text !== a.quote, draft = a.plain && a.plain.text;
     var full = null;
-    if (a.full_text && a.full_text !== a.quote) { full = el("blockquote", "quote", a.full_text); full.hidden = true; full.setAttribute("aria-label", t.official); card.insertBefore(full, next); }
+    if (hasFull || nen || notes.length || draft || primary) {
+      full = el("div", "fulltext"); full.hidden = true; full.setAttribute("aria-label", t.official);
+      if (hasFull) {
+        if (fsw) { full.appendChild(transBox(fsw, t)); full.appendChild(el("p", "oflabel", t.officialEn)); }
+        full.appendChild(el("blockquote", "quote", a.full_text));
+      }
+      // The next step's rule in the official English, when the step below shows it in Kiswahili
+      if (nen) { full.appendChild(el("p", "oflabel", (r.next_step.citation ? r.next_step.citation.label + " · " : "") + t.officialEn)); full.appendChild(el("blockquote", "quote", nen)); }
+      notes.forEach(function (b) { full.appendChild(el("p", "badge", b)); });
+      if (draft) full.appendChild(el("p", "status", a.plain.source === "explainer" ? t.draft : a.plain.status));
+      if (primary && primary.law_title_en) full.appendChild(el("p", "status", primary.label + " · " + primary.law_title_en + (primary.version ? " · " + primary.version : "")));
+      card.appendChild(full);
+    }
     var btns = el("div", "btns");
     if (full) {
-      var tog = el("button", "ghost tap", t.showLaw); tog.type = "button"; tog.setAttribute("aria-expanded", "false");
-      tog.addEventListener("click", function () { full.hidden = !full.hidden; tog.textContent = full.hidden ? t.showLaw : t.hideLaw; tog.setAttribute("aria-expanded", String(!full.hidden)); });
+      var tog = el("button", "ghost tap", t.law); tog.type = "button"; tog.setAttribute("aria-expanded", "false");
+      tog.addEventListener("click", function () { full.hidden = !full.hidden; tog.textContent = full.hidden ? t.law : t.lessLaw; tog.setAttribute("aria-expanded", String(!full.hidden)); });
       btns.appendChild(tog);
     }
-    var adv = el("button", "outline tap", t.lawyer); adv.type = "button"; adv.addEventListener("click", openSheet); btns.appendChild(adv);
+    var again = el("button", "outline tap", t.again); again.type = "button"; again.addEventListener("click", newQuestion); btns.appendChild(again);
     card.appendChild(btns);
-    return botRow(card);
+    var wrap = el("div", "replies");
+    wrap.appendChild(botRow(card));
+    // The next step is its own short card under the answer
+    var next = el("div", "bubble card nextcard"); next.appendChild(el("p", null, r.next_step.text.replace(/:\s*$/, nq ? ":" : ".") + nq));
+    wrap.appendChild(botRow(next));
+    return wrap;
   }
   function referralCard(r) {
     var t = T[r.lang] || T[lang], card = el("div", "bubble card referral");
-    var head = el("div", "head"); head.appendChild(svg("M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM12 8v4M12 16h.01", 20, "#8A5A00"));
-    head.appendChild(el("span", null, t.notSure)); card.appendChild(head);
     if (r.message) card.appendChild(el("p", null, r.message));
     if (r.next_step && r.next_step.text) card.appendChild(el("p", "next", r.next_step.text));
-    var adv = el("button", "dark tap", t.advocate); adv.type = "button"; adv.addEventListener("click", openSheet); card.appendChild(adv);
+    var adv = el("button", "dark tap", t.advocate); adv.type = "button"; adv.addEventListener("click", function () { openSheet("advocate"); }); card.appendChild(adv);
     return botRow(card);
   }
   function ask(q) {
@@ -144,29 +213,51 @@
     var r;
     try { r = S.shape(E.run(q), "template", false); } catch (e) { r = { kind: "referral", lang: lang, message: t.failed, next_step: null }; }
     var row = r.kind === "answer" && r.answer ? answerCard(r) : referralCard(r);
+    answered = r.kind === "answer"; $("chat-ask").placeholder = answered ? t.more : t.inputPh;
     $("msgs").appendChild(row);
     // Show the start of the reply, not its end: the person reads it from the top
     row.scrollIntoView({ block: "start" });
   }
-  function openSheet() { $("sheet").hidden = false; $("sheet-close").focus(); }
-  function closeSheet() { $("sheet").hidden = true; }
+  // One sheet for the advocate notice, the first-use welcome, terms and privacy, about, and "coming soon"
+  function openSheet(kind) {
+    var t = T[lang], title, body, btn = t.close, build = window.SHERIA_BUILD, ver = (kind === "terms" || kind === "about") && build;
+    if (kind === "advocate") { title = t.advocate; body = [t.sheetBody]; }
+    else if (kind === "intro") { title = t.introTitle; body = t.introBody; btn = t.start; }
+    else if (kind === "terms") { title = t.termsTitle; body = t.termsBody; }
+    else if (kind === "about") { title = t.aboutTitle; body = t.aboutBody; }
+    else { title = t.soonTitle; body = t.soonBody; }
+    closeMenu(); sheetFrom = document.activeElement;
+    $("sheet-title").textContent = title; $("sheet-close").textContent = btn;
+    var box = $("sheet-body"); box.textContent = "";
+    body.forEach(function (p) { box.appendChild(el("p", null, p)); });
+    if (ver) box.appendChild(el("p", "small", t.version(build)));
+    $("sheet-terms").hidden = kind !== "intro";
+    $("sheet").hidden = false; $("sheet-close").focus();
+  }
+  function closeSheet() { $("sheet").hidden = true; if (sheetFrom && sheetFrom.focus && document.body.contains(sheetFrom)) sheetFrom.focus(); }
 
   function start() {
     var D = window.SHERIA_DATA;
     try {
       E = window.SheriaEngine.create({ corpus: D.corpus, registry: D.registry, glossary: D.glossary, holidays: D.holidays, forms: D.forms, templates: D.templates });
-      S = window.SheriaShape.makeShaper(D.registry);
+      S = window.SheriaShape.makeShaper(D.registry, D.renderings_sw);
     } catch (e) { $("loading-text").textContent = T.sw.failed + " / " + T.en.failed; return; }
     document.querySelectorAll(".lang button").forEach(function (b) { b.addEventListener("click", function () { lang = b.getAttribute("data-lang"); applyLang(); }); });
     $("back").addEventListener("click", function () { topic = null; show("home"); applyLang(); });
     $("home-form").addEventListener("submit", function (e) { e.preventDefault(); var v = $("home-ask").value; $("home-ask").value = ""; openChat(null); ask(v); });
     $("chat-form").addEventListener("submit", function (e) { e.preventDefault(); var v = $("chat-ask").value; $("chat-ask").value = ""; ask(v); });
-    document.querySelectorAll("[data-open-sheet]").forEach(function (b) { b.addEventListener("click", openSheet); });
+    document.querySelectorAll("[data-sheet]").forEach(function (b) { b.addEventListener("click", function () { openSheet(b.getAttribute("data-sheet")); }); });
+    document.querySelectorAll("[data-go]").forEach(function (b) { b.addEventListener("click", function () { closeMenu(); if (b.getAttribute("data-go") === "new") newQuestion(); else { topic = null; show("home"); applyLang(); } }); });
+    $("menu-btn").addEventListener("click", function () { if ($("drawer").hidden) openMenu(); else closeMenu(); });
+    $("drawer").addEventListener("click", function (e) { if (e.target === $("drawer")) closeMenu(); });
+    $("priv-help").addEventListener("click", function () { var p = $("priv-pop"); p.hidden = !p.hidden; $("priv-help").setAttribute("aria-expanded", String(!p.hidden)); });
     $("sheet-close").addEventListener("click", closeSheet);
     $("sheet").addEventListener("click", function (e) { if (e.target === $("sheet")) closeSheet(); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeSheet(); closeMenu(); } });
     applyLang(); show("home");
     $("loading").hidden = true;
+    // Said once, on opening: nothing is stored, so it shows each time the page is opened
+    openSheet("intro");
   }
   if (window.SHERIA_DATA && window.SheriaEngine && window.SheriaShape) start();
   else { $("loading-text").textContent = T.sw.failed + " / " + T.en.failed; }

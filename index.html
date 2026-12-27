@@ -21,8 +21,9 @@
       <button type="button" class="tap" data-lang="sw" aria-pressed="true">SW</button>
       <button type="button" class="tap" data-lang="en" aria-pressed="false">EN</button>
     </div>
+    <button type="button" class="menu-btn tap" id="menu-btn" aria-expanded="false" aria-controls="drawer" data-aria="menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </header>
-  <p class="notice" id="notice" role="note"></p>
+  <button type="button" class="testtag tap" id="testtag" data-sheet="terms"><span data-t="tag"></span><span class="i" aria-hidden="true">i</span></button>
   <main class="body">
     <section class="home" id="home">
       <div class="hero">
@@ -36,17 +37,17 @@
           <input id="home-ask" type="text" autocomplete="off" maxlength="2000" enterkeyhint="send">
           <button type="submit" class="send tap" data-aria="send"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         </form>
-        <p class="privacy" data-t="privacy"></p>
+        <div class="privacy"><span data-t="privacy"></span><button type="button" class="help tap" id="priv-help" aria-expanded="false" aria-controls="priv-pop" data-aria="help"><span aria-hidden="true">?</span></button></div>
+        <p class="pop" id="priv-pop" role="note" data-t="privacyFull" hidden></p>
         <div class="topics-wrap">
           <span class="label" data-t="topicsLabel"></span>
           <div class="topics" id="topics"></div>
         </div>
-        <button type="button" class="advocate tap" data-open-sheet>
+        <button type="button" class="advocate tap" data-sheet="advocate">
           <span class="phone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span>
           <span class="grow" data-t="advocate"></span>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D4A64A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
         </button>
-        <p class="version" id="version"></p>
       </div>
     </section>
     <section class="chat" id="chat" hidden>
@@ -58,12 +59,27 @@
       </form>
     </section>
   </main>
+  <div class="drawer-back" id="drawer" hidden>
+    <nav class="drawer" aria-labelledby="menu-btn">
+      <button type="button" class="it" data-go="new"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-t="mNew"></span></button>
+      <button type="button" class="it" data-go="home"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"/></svg><span data-t="mHome"></span></button>
+      <button type="button" class="it" data-sheet="advocate"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><span data-t="mAdvocate"></span></button>
+      <span class="sub" data-t="mLaw"></span>
+      <button type="button" class="it" aria-disabled="true" data-sheet="soon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h6"/></svg><span data-t="mLaws"></span><span class="soon" data-t="soon"></span></button>
+      <span class="sub" data-t="mTopics"></span>
+      <div id="menu-topics"></div>
+      <span class="grow"></span>
+      <button type="button" class="it small" data-sheet="terms"><span data-t="mTerms"></span></button>
+      <button type="button" class="it small" data-sheet="about"><span data-t="mAbout"></span></button>
+    </nav>
+  </div>
   <div class="sheet-back" id="sheet" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="grip" aria-hidden="true"></div>
-      <h2 id="sheet-title" data-t="advocate"></h2>
-      <p data-t="sheetBody"></p>
-      <button type="button" class="primary tap" id="sheet-close" data-t="close"></button>
+      <h2 id="sheet-title"></h2>
+      <div class="sheet-body" id="sheet-body"></div>
+      <button type="button" class="primary tap" id="sheet-close"></button>
+      <button type="button" class="linkish tap" id="sheet-terms" data-sheet="terms" hidden><span data-t="mTerms"></span></button>
     </div>
   </div>
   <div class="loading" id="loading" role="status"><span class="spinner" aria-hidden="true"></span><span id="loading-text">Inapakia sheria… / Loading the laws…</span></div>

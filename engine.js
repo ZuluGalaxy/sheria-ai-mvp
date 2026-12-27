@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit cd25093). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 2b63657). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -82,6 +82,16 @@
     // "the company wants my data" stays platform. With debt or contract words the question is searched in all three together
     company: ["kampuni", "makampuni", "company", "companies", "mkurugenzi", "wakurugenzi", "director", "shareholder", "mwanahisa", "wanahisa",
       "filis", "liquidat", "winding up", "winding-up", "wound up", "struck off"],
+    // Run 29: the Sale of Goods Act (Cap. 214). Goods words only, and only alone like contract: "I sold goods on credit" is searched in
+    // goods, contract and debt law together; a contract or debt question without goods words is searched exactly as before
+    goods: ["bidhaa", "goods", "sale of goods", "mauzo ya bidhaa", "buyer", "seller", "mnunuzi", "muuzaji", "wauzaji", "wanunuzi"],
+    // Run 30: the Microfinance Act (Cap. 407). Microfinance and money-lender words only, and only alone: "a money lender took my goods"
+    // is searched in microfinance, contract and debt law together; an ordinary loan question is searched as before
+    microfinance: ["microfinance", "micro finance", "micro-finance", "money lender", "moneylender", "money-lender", "huduma ndogo za fedha",
+      "taasisi ndogo za fedha", "kausha damu", "vikoba", "vicoba"],
+    // Run 31: the Cooperative Societies Act (Cap. 211). Cooperative and SACCOS words only, and only alone: "the SACCO kept my savings"
+    // is searched in cooperative, contract and debt law together; "the SACCO dismissed me" stays labour
+    cooperative: ["saccos", "sacco", "amcos", "ushirika", "cooperative", "co-operative", "savings and credit"],
     // Law of Contract Act; counts only when no other subject is named ("mkataba wa ajira" stays labour, "mkataba wa pango" land)
     contract: ["mkataba", "mikataba", "makubaliano", "kamari", "wakala", "mdhamini", "udhamini", "contract", "agreement", "wager", "bailment",
       "bailee", "pledge", "guarantee", "surety", "indemnity",
@@ -101,7 +111,7 @@
     // Advocates Act and Personal Data Protection Act
     platform: ["wakili", "mawakili", "uwakili", "taarifa binafsi", "taarifa zangu", "advocate", "lawyer", "personal data", "data protection"]
   };
-  const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company"]);
+  const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company", "goods", "microfinance", "cooperative"]);
   // Kiswahili verb stems carry subject and tense prefixes ("nimefukuzwa", "ameniachisha"), so they match inside a word
   // Run 20: debt stems too ("nilikopa", "mkopo", "madeni", "nilidhamini")
   const INFIX = new Set(["fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
