@@ -1,0 +1,883 @@
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit cd25093). */
+/* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
+   no page access, so eval/run_suite.js runs the same code outside the browser. */
+(function (root) {
+  const CITABLE = new Set(["official", "official_translation"]);
+  // Each list is joined into one string before it is split into words (run 3: the split used to apply to the last line only,
+  // and the set held single letters, so no stop word was ever removed)
+  const STOP = new Set(("the of a an and or to in for on by be is are was were shall may any such this that these those which with as at from under " +
+    "where what how do does did i my me can could if it its not no into than then there their they he she his her you your we our will would " +
+    "about after before without please tell say says said").split(" ").concat(
+    ("ya wa na kwa za la cha vya je nini gani ni nina mimi wangu yangu langu changu kuna hii hiyo hilo huu kama au katika kwenye sana tu pia " +
+    "lini wapi vipi nani hapa huko hivyo ile yule naomba tafadhali kuhusu inasemaje kinasemaje inasema").split(" ")));
+  const SUFFIXES = ["ations", "ation", "ions", "ion", "ments", "ment", "ating", "ings", "ing", "ated", "ates", "ate", "ary", "al", "ies", "ed", "es", "s", "e"];
+  // Light stemming; a doubled final consonant left by the cut is undone ("referring" -> "referr" -> "refer")
+  const stem = w => {
+    if (/^\d/.test(w)) return w;
+    for (const s of SUFFIXES) if (w.length - s.length >= 4 && w.endsWith(s)) { const b = w.slice(0, -s.length); return /([b-df-hj-np-tv-z])\1$/.test(b) ? b.slice(0, -1) : b; }
+    return w;
+  };
+  // Irregular forms the suffix rules cannot reach (run 3: "notice is given" did not meet "give", nor "pay" meet "paid")
+  const IRREGULAR = { given: "give", gave: "give", paid: "pay", made: "make", taken: "take", took: "take", held: "hold", brought: "bring", sought: "seek" };
+  const tokens = s => (String(s).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(t => !STOP.has(t)).map(t => IRREGULAR[t] || stem(t));
+  const grams = toks => { const out = toks.slice(); for (let i = 0; i < toks.length - 1; i++) out.push(toks[i] + " " + toks[i + 1]); return out; };
+  const norm = s => String(s).toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
+
+  const SW_WORDS = new Set(("ya wa na kwa za la cha je nini gani ni nina mimi wangu yangu kazi mwajiri ajira sheria kifungu kanuni inasemaje kinasemaje " +
+    "nifanye naweza siku muda baada kabla bila kuhusu hii hilo kama au katika kwenye kuna hakuna sana pia lini wapi vipi nani likizo mshahara " +
+    "nimefukuzwa amenifukuza nimeachishwa mfanyakazi wafanyakazi mtoto anaweza ninaweza je").split(" "));
+  const EN_WORDS = new Set(("the is are what how do does my i me can of to in for on with a an and or which when where who why under after before " +
+    "without about this that employer employee work leave pay should must get").split(" "));
+  function detectLang(q) {
+    const t = String(q).toLowerCase().match(/[\p{L}]+/gu) || [];
+    let sw = 0, en = 0; t.forEach(w => { if (SW_WORDS.has(w)) sw++; if (EN_WORDS.has(w)) en++; });
+    return en > sw ? "en" : "sw";
+  }
+
+  // ---- Kiswahili word forms. A Kiswahili word carries prefixes (subject, tense, object, noun class: "wa-me-ni-fukuz-a") and verb
+  // endings (passive, causative, agent noun: "sahih-ish-w-e", "u-sahih-ish-aji"). swStems gives every stem left by stripping up to
+  // four prefixes and two endings; two words are one word when they share a stem of four letters or more that is not itself an ending (Run 11)
+  const SW_PREFIX = ["ha", "si", "ni", "u", "a", "tu", "m", "mw", "wa", "i", "zi", "ki", "vi", "li", "ya", "ku", "pa", "na", "ta", "me", "nge",
+    "ka", "hu", "ji", "mi", "ma", "ch", "vy", "n", "ye", "cho", "vyo", "lo", "yo", "zo", "ko", "po", "mo"];
+  const SW_SUFFIX = ["ishwa", "eshwa", "ishwe", "eshwe", "iwa", "ewa", "aji", "eji", "isha", "esha", "ika", "eka", "ana", "wa", "we", "ish", "esh",
+    "a", "e", "i", "o", "u", "w"];
+  // a root never begins with a verb extension: "ishwa" left from "nimeachishwa" and "kusimamishwa" is an ending, not a shared root
+  const EXT = /^(ish|esh|iw|ew|ik|ek|aji|eji)/;
+  const SW_MIN = 4, stemCache = new Map();
+  function swStems(w) {
+    if (stemCache.has(w)) return stemCache.get(w);
+    const out = new Set(), seen = new Set();
+    const ends = x => { const r = [x]; for (let d = 0, cur = [x]; d < 2; d++) { const nx = []; cur.forEach(c => SW_SUFFIX.forEach(f => {
+      if (c.endsWith(f) && c.length - f.length >= SW_MIN - 1) nx.push(c.slice(0, -f.length)); })); r.push(...nx); cur = nx; } return r; };
+    let level = [w];
+    for (let d = 0; d <= 4 && level.length; d++) {
+      const next = [];
+      level.forEach(x => { if (seen.has(x)) return; seen.add(x); ends(x).forEach(e => { if (e.length >= SW_MIN && !EXT.test(e)) out.add(e); });
+        SW_PREFIX.forEach(pf => { if (x.startsWith(pf) && x.length - pf.length >= SW_MIN) next.push(x.slice(pf.length)); }); });
+      level = next;
+    }
+    stemCache.set(w, out); return out;
+  }
+  const swSame = (a, b) => { if (a === b) return true; if (a.length < SW_MIN || b.length < SW_MIN) return false;
+    const A = swStems(a); for (const x of swStems(b)) if (A.has(x)) return true; return false; };
+  // a phrase matches when its words match consecutive words of the question
+  const swPhraseIn = (phrase, words) => { const p = phrase.split(" ");
+    for (let i = 0; i + p.length <= words.length; i++) if (p.every((w, j) => swSame(w, words[i + j]))) return true; return false; };
+
+  // Topic terms: phrases match as substrings; single words match the start of a word ("kazi" matches "kazini", not "makazi").
+  const TOPIC_TERMS = {
+    labour: ["kazi", "mwajiri", "mfanyakazi", "wafanyakazi", "ajira", "mshahara", "cma", "likizo", "notisi", "kiinua", "mgomo", "nidhamu", "fukuz",
+      "achishw", "achish", "makato", "kujiuzulu", "employ", "dismiss", "terminat", "fired", "wage", "salary", "leave", "overtime", "severance",
+      "strike", "union", "labour", "labor", "worker", "job", "maternity", "paternity", "retrench", "deduction", "probation", "resign", "arbitrat", "mediat",
+      "ajiri"],   // Run 20: "kuajiriwa", "kuajiri" (to be employed, to employ) name the subject too
+    land: ["ardhi", "shamba", "mashamba", "kiwanja", "viwanja", "mpaka wa", "hatimiliki", "hati miliki", "mpangaji", "kodi ya nyumba", "land",
+      "plot", "boundary", "title deed", "tenant", "landlord", "lease", "dlht"],
+    probate: ["mirathi", "urithi", "kurithi", "marehemu", "wosia", "estate", "inherit", "probate", "heir", "deceased", "letters of administration"],
+    // Debt words moved to contract and debt in Run 20: no small-claims law is loaded, so they sent every debt question to a referral
+    small_claims: ["madai madogo", "small claim"],
+    // Business names and trade: no law loaded, so a question about them is referred
+    business: ["biashara", "business name"],
+    // Run 26 (issue #49): the Companies Act. Company words were a business subject with no law, which outranked contract and debt, so
+    // "the company owes me" was referred. Counts only when no main subject is named, like contract: "the company fired me" stays labour,
+    // "the company wants my data" stays platform. With debt or contract words the question is searched in all three together
+    company: ["kampuni", "makampuni", "company", "companies", "mkurugenzi", "wakurugenzi", "director", "shareholder", "mwanahisa", "wanahisa",
+      "filis", "liquidat", "winding up", "winding-up", "wound up", "struck off"],
+    // Law of Contract Act; counts only when no other subject is named ("mkataba wa ajira" stays labour, "mkataba wa pango" land)
+    contract: ["mkataba", "mikataba", "makubaliano", "kamari", "wakala", "mdhamini", "udhamini", "contract", "agreement", "wager", "bailment",
+      "bailee", "pledge", "guarantee", "surety", "indemnity",
+      // Run 20: debts, loans, invoices and guarantees are contract questions (Law of Contract Act ss.59-61, 69, 73, 78-90)
+      "deni", "kopa", "kopo", "kopesh", "ankara", "dhamin", "dhamana", "debt", "loan", "borrow", "lend", "invoice", "guarantor", "creditor", "debtor"],
+    // Run 20: getting paid through the courts (Civil Procedure Code) and promissory notes and cheques (Bills of Exchange Act);
+    // counts only when no other subject is named, like contract, and is searched together with contract
+    debt: ["deni", "kopa", "kopo", "kopesh", "ankara", "hati ya ahadi", "debt", "loan", "borrow", "lend", "invoice", "promissory", "cheque",
+      "bill of exchange", "judgment debt", "decree", "civil prisoner", "kukamatwa", "mdaiwa", "mkopeshaji"],
+    // Run 20: civil court procedure in general (Civil Procedure Code); only alone, so "which court for a land dispute" stays land
+    procedure: ["mwenendo wa madai", "civil procedure", "injunction", "zuio la mahakama", "plaint", "hati ya madai", "summons", "written statement of defence",
+      "execution of decree", "kutekeleza hukumu", "review of judgment", "set aside", "ex parte"],
+    // Run 20: Law of Marriage Act, by divorce words only. A first list with marriage words ("ndoa", "spouse", "matrimonial") sent a
+    // question on a mortgaged matrimonial home to the Marriage Act instead of the Land Act and lost a passing held-out case (rule 6).
+    // Only alone, so a land or estate question that mentions divorce stays land or probate. A question naming the Act reaches it
+    family: ["talaka", "divorce"],
+    // Advocates Act and Personal Data Protection Act
+    platform: ["wakili", "mawakili", "uwakili", "taarifa binafsi", "taarifa zangu", "advocate", "lawyer", "personal data", "data protection"]
+  };
+  const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company"]);
+  // Kiswahili verb stems carry subject and tense prefixes ("nimefukuzwa", "ameniachisha"), so they match inside a word
+  // Run 20: debt stems too ("nilikopa", "mkopo", "madeni", "nilidhamini")
+  const INFIX = new Set(["fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
+    "filis"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
+  const wordHit = (words, w) => words.some(x => INFIX.has(w) ? x.includes(w) : x.startsWith(w));
+  // Run 26: the company subject is a setting (companyGate). Built off because it answered real case R-059 (an evidence question from a
+  // company suing a bank) from Cap. 212 s.291 instead of referring it; switched on by the founder on 2026-12-16, accepting that loss
+  // (issue #49). Off, company words are the business subject again, which has no law, so such questions are referred
+  const TERMS_NO_COMPANY = Object.assign({}, TOPIC_TERMS, { business: ["kampuni", "biashara", "company", "companies", "business name"] });
+  delete TERMS_NO_COMPANY.company;
+  function detectTopics(q, opts) {
+    const s = norm(q), words = s.match(/[\p{L}\p{N}]+/gu) || [], T = opts && opts.company ? TOPIC_TERMS : TERMS_NO_COMPANY;
+    let hit = Object.keys(T).filter(t => T[t].some(w => w.includes(" ") ? s.includes(w) : wordHit(words, w)));
+    // Run 26: a company's business ("kampuni ... biashara") is company law, not the business subject that has no law
+    if (hit.includes("company")) hit = hit.filter(t => t !== "business");
+    return hit.some(t => !ONLY_ALONE.has(t)) ? hit.filter(t => !ONLY_ALONE.has(t)) : hit;
+  }
+  const TERMINATION = ["fukuz", "achishw", "achish", "sitish", "terminat", "dismiss", "fired", "unfair"];
+  const isTermination = q => { const words = norm(q).match(/[\p{L}]+/gu) || []; return TERMINATION.some(w => wordHit(words, w)); };
+
+  function create(data) {
+    const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true }, data.settings || {});
+    // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
+    // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
+    const DENSE = typeof data.dense === "function" ? data.dense : null;
+    // Heading meaning scores, Run 24: an optional function question -> { "law_id|section_ref": cosine } between the question and each
+    // section's heading alone (retrieval/heads.py). Used only to re-order the top candidates (setting headW); absent = no change
+    const HEADS = typeof data.heads === "function" ? data.heads : null;
+    const byKey = new Map(CORPUS.map(r => [r.law_id + "|" + r.section_ref, r]));
+    const regById = new Map(REGISTRY.map(r => [r.law_id, r]));
+
+    // ---- Glossary: Kiswahili query terms -> English terms of the official text (draft, legal editor to review)
+    // English words users type that the official text does not use ("dismissal" for "termination")
+    const SYNONYMS = (data.glossary && data.glossary.synonyms_en) || [];
+    function expand(q) {
+      const s = norm(q), hits = [];
+      // an exact phrase first; otherwise the same words in another form ("wamenifukuza" for "kufukuzwa")
+      const words = s.match(/[\p{L}']+/gu) || [];
+      GLOSSARY.forEach(g => { const m = g.sw.find(w => s.includes(w)) || (SETTINGS.swForms ? g.sw.find(w => swPhraseIn(w, words)) : null);
+        if (m) hits.push({ sw: m, en: g.en }); });
+      SYNONYMS.forEach(g => { const m = g.en_user.find(w => s.includes(w)); if (m) hits.push({ sw: m, en: g.en }); });
+      return hits;
+    }
+
+    // ---- Index: TF-IDF over heading (weighted x3), text and aliases. Kiswahili reaches the English text only through
+    // query expansion; indexing glossary phrases into headings as well (runs 1-2) counted the same word twice and
+    // favoured any section whose heading held a glossary term (run 3, docs/decisions.md)
+    function docTerms(r) {
+      // An amending section's own heading ("Amendment of section 37") says nothing about its subject: use the amended section's
+      let h = r.heading || "";
+      // (a new inserted section only sits after its neighbour, so it borrows nothing)
+      if (r.amends) { const tgt = byKey.get(r.amends.law_id + "|" + r.amends.section_ref); h = r.amends.kind === "amend" && tgt ? tgt.heading || "" : ""; }
+      return grams(tokens([h, h, h, r.text, r.aliases_sw || ""].join(" ")));
+    }
+    // One index per subject (labour, land, probate) and one over everything. A question about one subject is ranked only
+    // against that subject's laws, with word weights from those laws alone, so loading land and probate law (Sprint 2) does
+    // not change how a labour question ranks (run 5: weights over the whole corpus cost L-004, L-005 and L-009)
+    const docs = CORPUS.map(docTerms);
+    function makeIndex(ids) {
+      const df = new Map();
+      ids.forEach(i => new Set(docs[i]).forEach(t => df.set(t, (df.get(t) || 0) + 1)));
+      const N = ids.length || 1, idf = t => Math.log((1 + N) / (1 + (df.get(t) || 0))) + 1;
+      function vec(toks) {
+        const tf = new Map(); toks.forEach(t => tf.set(t, (tf.get(t) || 0) + 1));
+        const v = new Map(); let n2 = 0;
+        tf.forEach((c, t) => { if (!df.has(t)) return; const w = (1 + Math.log(c)) * idf(t); v.set(t, w); n2 += w * w; });
+        const n = Math.sqrt(n2) || 1; v.forEach((w, t) => v.set(t, w / n)); return v;
+      }
+      return { ids, vec, vecs: new Map(ids.map(i => [i, vec(docs[i])])) };
+    }
+    const indexes = new Map();
+    function indexFor(topics) {
+      const key = topics.slice().sort().join("+");
+      if (!indexes.has(key)) indexes.set(key, makeIndex(CORPUS.map((r, i) => i).filter(i => !topics.length || CORPUS[i].topics.some(t => topics.includes(t)))));
+      return indexes.get(key);
+    }
+    const vec = toks => indexFor([]).vec(toks);
+    const cosine = (a, b) => { let s = 0; a.forEach((w, t) => { if (b.has(t)) s += w * b.get(t); }); return s; };
+
+    // ---- Understand: named authorities and section numbers
+    function extractAuthorities(q) {
+      const out = [];
+      const push = (m, kind, extra) => out.push(Object.assign({ raw: m[0].trim(), kind, start: m.index, end: m.index + m[0].length }, extra));
+      for (const m of q.matchAll(/\b(?:G\.?\s?N\.?|GN)\s*(?:No\.?\s*)?(\d{1,4})\s*(?:\/|of|ya)\s*(\d{4})/gi)) push(m, "gn", { num: m[1], year: m[2] });
+      for (const m of q.matchAll(/\bAct\s*(?:No\.?\s*)?(\d{1,3})\s*(?:of|\/)\s*(\d{4})/gi)) push(m, "act", { num: m[1], year: m[2] });
+      for (const m of q.matchAll(/\bSheria\s+Na\.?\s*(\d{1,3})\s+ya\s+(\d{4})/gi)) push(m, "act", { num: m[1], year: m[2] });
+      for (const m of q.matchAll(/\b(?:Cap\.?|Chapter|Sura)\s*(?:ya\s+|No\.?\s*)?(\d{1,4})\b/gi)) push(m, "cap", { num: m[1] });
+      const taken = (a, b) => out.some(o => a < o.end && b > o.start);
+      for (const m of q.matchAll(/\b(?:Sheria|Kanuni) (?:ya|za) (?:(?:[A-Z][\w'’()-]*|ya|na|za|wa|la)\s?)+(?:\d{4})?/g))
+        if (!taken(m.index, m.index + m[0].length)) push(m, "title");
+      for (const m of q.matchAll(/\b(?:[A-Z][a-z'’]+\s(?:(?:and|of|the|for)\s)?){1,7}(?:Act|Rules|Regulations)(?:,?\s\d{4})?/g)) {
+        const t = norm(m[0]).replace(/^(the|what|does|do|under|is|in|how|which|can)\s+/g, "");
+        if (/^(act|rules|regulations)$/.test(t) || taken(m.index, m.index + m[0].length)) continue;
+        push(m, "title");
+      }
+      // Known titles typed in lower case ("sheria ya ajira"), longest first, outside any span already found
+      const s = q.toLowerCase().replace(/’/g, "'");
+      const titles = []; REGISTRY.forEach(r => r.titles.forEach(t => titles.push([t, r.law_id])));
+      titles.sort((a, b) => b[0].length - a[0].length).forEach(([t, id]) => {
+        if (t.length < 10) return; let i = s.indexOf(t);
+        while (i >= 0) { if (!taken(i, i + t.length)) { out.push({ raw: q.slice(i, i + t.length), kind: "title", start: i, end: i + t.length, preId: id }); break; } i = s.indexOf(t, i + 1); }
+      });
+      return out.sort((a, b) => a.start - b.start);
+    }
+    function resolve(a) {
+      let hit = null;
+      if (a.preId) hit = regById.get(a.preId);
+      else if (a.kind === "gn") hit = REGISTRY.find(r => r.gn && r.gn[0] === a.num && r.gn[1] === a.year);
+      else if (a.kind === "act") hit = regById.get(`tz-act-${a.year}-${a.num}`);
+      else if (a.kind === "cap") hit = REGISTRY.find(r => r.cap === a.num);
+      else {
+        const t = norm(a.raw).replace(/^the\s+/, "").replace(/,?\s*(ya\s)?\d{4}$/, "").trim();
+        hit = REGISTRY.find(r => r.titles.some(x => t === norm(x) || (t.length > 12 && norm(x).includes(t))));
+      }
+      return Object.assign({}, a, { resolved: hit ? hit.law_id : null, loaded: hit ? !!hit.loaded : false });
+    }
+    function extractSectionRefs(q) {
+      const out = [];
+      for (const m of q.matchAll(/\b(?:kifungu|kanuni|aya)\s+(?:cha\s+|ya\s+|namba\s+|na\.?\s*)?(\d{1,3}[A-Z]?)\s*(\(\d+\))?/gi)) out.push({ raw: m[0].trim(), num: m[1].toUpperCase(), sub: m[2] || "" });
+      for (const m of q.matchAll(/\b(?:section|sec\.|s\.|rule|r\.|regulation|reg\.)\s*(\d{1,3}[A-Z]?)\s*(\(\d+\))?/gi)) out.push({ raw: m[0].trim(), num: m[1].toUpperCase(), sub: m[2] || "" });
+      return out;
+    }
+
+    // ---- Retrieve
+    // Priors (run 2, docs/decisions.md): users ask about rights, so the principal Acts rank above the arbitrators'
+    // guidelines and code of conduct (GN 67, GN 66); definition sections and the child-employment rules of GN 47
+    // rank lower unless the question is about children.
+    const DEFINITION = /^(interpretation|application|short title|citation|construction)\b/i;
+    const CHILD_TERMS = ["mtoto", "watoto", "child", "children", "minor", "miaka"];
+    function prior(r, child) {
+      let w = /^tz-(cap|act)-/.test(r.law_id) ? 1.2 : /^tz-gn-2007-6[67]$/.test(r.law_id) ? 0.8 : 1;
+      if (DEFINITION.test(r.heading || "")) w *= 0.6;
+      if (!child && /child/i.test(r.part || "")) w *= 0.5;
+      return w;
+    }
+    const headTok = new Map(CORPUS.map(r => [r, [...new Set(tokens(r.heading || ""))]]));
+    // Laws reachable only when the question uses their own subject words (Run 20). The Personal Data Protection Act is the one law
+    // held in Kiswahili, so ordinary Kiswahili words ("deni", "mkopo", "ankara") matched its text and it answered debt questions.
+    // A question that names the law reaches it as before. Setting lawGate (on).
+    const LAW_TERMS = {
+      "tz-cap-44": ["taarifa", "data", "faragha", "siri", "personal information", "privacy", "private information", "information about me",
+        "ulinzi wa taarifa", "uchakataji", "kuchakata", "processing"]
+    };
+    const lawOpen = (id, q) => { const w = LAW_TERMS[id]; if (!w || !SETTINGS.lawGate) return true; const s = norm(q), words = s.match(/[\p{L}\p{N}]+/gu) || [];
+      return w.some(x => x.includes(" ") ? s.includes(x) : words.some(y => y.startsWith(x))); };
+    // Cosine scoring favours short sections: a 140-character "Proof of unfair termination proceedings" outranked the 1,600-character
+    // "Unfair termination" (L-007). Sections shorter than shortLen characters are scaled down by (length / shortLen) ^ shortPow. Off: in Run 12 it won L-007 but swapped two held-out passes for two others (docs/decisions.md)
+    function shortness(r) { const n = (r.text || "").length, L = SETTINGS.shortLen; return L && n < L ? Math.pow(n / L, SETTINGS.shortPow) : 1; }
+    function coverage(r, qset) { const h = headTok.get(r) || []; return h.length ? h.filter(t => qset.has(t)).length / h.length : 0; }
+    function retrieve(q, expansions, restrictTo, k, dense, heads) {
+      // Expansion terms are added once each, with word pairs only inside a term ("time limit"), never across two terms
+      // (run 3: "conditions requirements procedure" made the pair "require procedur", which decided L-028)
+      // With the topic gate on, a question that names a subject is searched in that subject's own index (see makeIndex)
+      // A law named in the question decides the subject; otherwise the subject words in the question do (Sprint 3: a question
+      // naming the Personal Data Protection Act and mentioning employees was searched in labour law only, and found nothing)
+      const named = restrictTo ? [...new Set(CORPUS.filter(r => restrictTo.has(r.law_id)).flatMap(r => r.topics))] : [];
+      const topics = named.length ? named : detectTopics(q, { company: SETTINGS.companyGate }), gated = SETTINGS.topicGate && topics.length > 0, idx = indexFor(gated ? topics : []);
+      const qv = idx.vec([...grams(tokens(q)), ...[...new Set(expansions.flatMap(e => e.en))].flatMap(t => grams(tokens(t)))]);
+      qv.index = idx;   // the subsection chosen for the quote is scored with the same word weights
+      let pool = idx.ids.map(i => ({ r: CORPUS[i], i }));
+      if (restrictTo) pool = pool.filter(({ r }) => restrictTo.has(r.law_id) || (r.amends && restrictTo.has(r.amends.law_id)));
+      else pool = pool.filter(({ r }) => lawOpen(r.law_id, q));
+      // The minimum score applies to the raw match; ranking also uses the section's prior and how much of its heading the question covers
+      const qset = new Set(qv.keys()), child = CHILD_TERMS.some(w => norm(q).includes(w));
+      let hits = pool.map(({ r, i }) => { const raw = cosine(qv, idx.vecs.get(i)); return { r, raw, s: raw * prior(r, child) * (1 + 0.3 * coverage(r, qset)) * shortness(r) }; })
+        .filter(h => h.raw >= SETTINGS.minScore);
+      // Blend (Run 22): the word score as a share of the best word score, less denseW for every 0.01 that the section's meaning score
+      // falls below the question's best meaning score (a section without one counts as 0.1 below). Meaning scores are bunched
+      // (0.80-0.83), so they are used in their own units, not stretched to 0-1: stretched, a 0.016 gap overturned L-021.
+      // The word search still decides which sections are candidates and the minimum score
+      if (dense && SETTINGS.denseW > 0 && hits.length) {
+        const dmax = Math.max(...Object.values(dense)), top = Math.max(...hits.map(h => h.s));
+        hits.forEach(h => { const d = dense[h.r.law_id + "|" + h.r.section_ref]; h.s = h.s / top - SETTINGS.denseW * 100 * (dmax - (d == null ? dmax - 0.1 : d)); });
+      }
+      hits = hits.sort((a, b) => b.s - a.s);
+      // Heading re-order (Run 24): among the top k candidates only, less headW for every 0.01 that a section's heading is further in meaning
+      // from the question than the closest heading among them. Picks "Deductions…" over "Notice of termination" for a deductions question
+      // when the scores are close; it cannot bring in a section the search did not find
+      if (heads && SETTINGS.headW > 0 && hits.length) {
+        const n = k || SETTINGS.k, top = hits.slice(0, n), key = h => h.r.law_id + "|" + h.r.section_ref;
+        const hmax = Math.max(...top.map(h => heads[key(h)] == null ? -1 : heads[key(h)]));
+        top.forEach(h => { const v = heads[key(h)]; h.s -= SETTINGS.headW * 100 * (hmax - (v == null ? hmax - 0.1 : v)); });
+        hits = top.sort((a, b) => b.s - a.s).concat(hits.slice(n));
+      }
+      hits = hits.slice(0, k || SETTINGS.k);
+      // An Act 4/2025 section that amends an existing section is shown through that section (with the amendment warning)
+      const seen = new Set(), merged = [];
+      hits.forEach(h => {
+        let r = h.r;
+        if (r.amends && r.amends.kind === "amend") { const tgt = byKey.get(r.amends.law_id + "|" + r.amends.section_ref); if (tgt) r = tgt; }
+        const key = r.law_id + "|" + r.section_ref; if (seen.has(key)) return; seen.add(key); merged.push({ r, s: h.s, via: r === h.r ? null : h.r });
+      });
+      hits = merged;
+      let dropped = [];
+      if (gated) {
+        dropped = hits.filter(h => !h.r.topics.some(t => topics.includes(t)));
+        hits = hits.filter(h => h.r.topics.some(t => topics.includes(t)));
+      }
+      return { hits, topics, dropped, qv };
+    }
+
+    // ---- Answer: quote the best subsection of the top section; numbers only ever come from the quoted text
+    function subsections(text) {
+      const lines = String(text).split("\n"), groups = [];
+      lines.forEach((ln, i) => { if (i === 0 || /^\(\d+[A-Z]?\)/.test(ln)) groups.push([ln]); else groups[groups.length - 1].push(ln); });
+      return groups.map((g, i) => {
+        const t = g.join("\n");
+        const m = i === 0 ? t.match(/^\S+?\s*[.,]?\s*[-–—]?\s*[({]?(\d+)\)/) : t.match(/^\((\d+[A-Z]?)\)/);
+        return { label: m ? m[1] : "", text: t };
+      });
+    }
+    function bestSub(r, qv) {
+      const subs = subsections(r.text);
+      if (subs.length < 2) return Object.assign(subs[0] || { label: "", text: r.text }, { only: true });
+      let best = subs[0], bs = -1;
+      const v = (qv.index || indexFor([])).vec;
+      subs.forEach(sb => { const s = cosine(qv, v(grams(tokens(sb.text)))); if (s > bs + 1e-9) { bs = s; best = sb; } });
+      return best;
+    }
+    const clip = (t, n) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + " […]" : t;
+    // Civil Procedure Rules (Cap. 33, First Schedule) are filed as "O.XXI-r.37": shown as "First Schedule, Order XXI, rule 37"
+    const ORDER_REF = /^O\.([IVXL]+)-r\.(\w+)$/;
+    function unit(r, lang) {
+      const o = ORDER_REF.exec(String(r.section_ref));
+      if (o) return lang === "sw" ? `Jedwali la Kwanza, Amri ya ${o[1]}, kanuni ya` : `First Schedule, Order ${o[1]}, rule`;
+      const sched = String(r.section_ref).startsWith("Sch-");
+      if (sched) return lang === "sw" ? "Jedwali, aya" : "Schedule, paragraph";
+      if (/^tz-(cap|act)-/.test(r.law_id)) return lang === "sw" ? "kifungu" : "section";
+      if (/Regulations/.test(r.title_en || "")) return lang === "sw" ? "kanuni" : "regulation";
+      return lang === "sw" ? "kanuni" : "rule";
+    }
+    const lawName = (r, lang) => { const g = regById.get(r.law_id); return lang === "sw" && g && g.title_sw ? g.title_sw : (r.title_en || r.law_id); };
+    const cite = r => `[${r.law_id} §${r.section_ref}]`;
+
+    const MSG = {
+      sw: {
+        refer: "Siwezi kujibu hili kwa uhakika kutoka kwenye sheria nilizonazo.",
+        nextRefer: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal), au afisa kazi wa eneo lako.",
+        unknown: a => `Sijapata ${a} katika orodha ya sheria za Tanzania iliyothibitishwa. Sitakisia.`,
+        noSection: (s, law) => `Sijapata ${s} katika ${law}. Sitakisia namba ya kifungu.`,
+        notLoaded: a => `Sheria hiyo (${a}) inajulikana, lakini maandishi yake rasmi bado hayajaingizwa hapa.`,
+        lead: (law, u, ref) => `Kwa mujibu wa ${law}, ${u} ${ref}, maandishi rasmi yanasema:`,
+        full: "Onyesha kifungu chote", next: "Hatua inayofuata:",
+        nextGeneral: "kama hili linahusu hali yako, ongea na afisa kazi, chama chako cha wafanyakazi au wakili kabla ya kuchukua hatua.",
+        nextCMA: "kama unaona kuachishwa kazi si halali, wasilisha mgogoro Tume ya Usuluhishi na Uamuzi (CMA) ndani ya muda ambao kanuni inaweka:",
+        amend: law => `Onyo: kifungu hiki kimerekebishwa na ${law}.`,
+        insert: law => `Hiki ni kifungu kipya kilichoongezwa na ${law}; bado hakimo kwenye toleo la R.E.`,
+        mapping: "Ulinganisho wa namba za zamani na mpya unasubiri uthibitisho wa wakili.",
+        ocr: "Maandishi ya OCR, yanasubiri ukaguzi wa mhariri wa sheria",
+        explainer: "Maelezo rahisi (rasimu, inasubiri idhini ya wakili):"
+      },
+      en: {
+        refer: "I can't answer this reliably from the laws I hold.",
+        nextRefer: "Next step: speak to an advocate, a paralegal or your local labour officer.",
+        unknown: a => `I could not find ${a} in the verified list of Tanzanian laws. I will not guess.`,
+        noSection: (s, law) => `I could not find ${s} in the ${law}. I will not guess a section number.`,
+        notLoaded: a => `That law (${a}) is known, but its official text is not loaded here yet.`,
+        lead: (law, u, ref) => `Under the ${law}, ${u} ${ref}, the official text says:`,
+        full: "Show the full section", next: "Next step:",
+        nextGeneral: "if this affects your own situation, speak to a labour officer, your trade union or an advocate before you act.",
+        nextCMA: "if you think the termination was unfair, refer the dispute to the Commission for Mediation and Arbitration (CMA) within the time the rule sets:",
+        amend: law => `Warning: this section was amended by the ${law}.`,
+        insert: law => `This is a new section added by the ${law}; it is not yet in the R.E. text.`,
+        mapping: "The match between old and new section numbers awaits confirmation by an advocate.",
+        ocr: "OCR text, awaiting the legal editor's check",
+        explainer: "Plain explanation (draft, awaiting advocate approval):"
+      }
+    };
+
+    function compose(q, lang, top, qv, retrieved) {
+      const M = MSG[lang], sub = bestSub(top, qv);
+      const o = ORDER_REF.exec(String(top.section_ref));
+      const ref = (o ? o[2] : top.section_ref) + (sub.label && !sub.only ? `(${sub.label})` : "");
+      const card = { lead: M.lead(lawName(top, lang), unit(top, lang), ref), quote: clip(sub.text, 900), full: top.text, primary: top,
+        badges: [], amendments: [], explainer: null, next: null, cites: [top] };
+      if (top.check_status) card.badges.push(M.ocr);
+      // named by the amending law itself (Act 4/2025 for labour, Act 6/2026 for the Companies Act, Run 26)
+      if (top.amends && top.amends.kind === "insert") card.badges.push(M.insert(lawName(top, lang)));
+      (top.amended_by || []).forEach(a => {
+        const rec = byKey.get(a.law_id + "|" + a.section_ref); if (!rec) return;
+        if (rec.amends && rec.amends.kind === "insert") return; // a new section placed after this one does not change this one
+        // named by the amending law itself (Act 4/2025 for labour, the Finance Act, 2026 for the Land Act)
+        card.amendments.push({ rec, what: a.what, mapping: a.mapping, warning: M.amend(lawName(rec, lang)) }); card.cites.push(rec);
+      });
+      if (lang === "sw" && top.explainer_sw) card.explainer = { text: top.explainer_sw, status: top.explainer_status || "" };
+      const r10 = byKey.get("tz-gn-2007-64|10");
+      if (isTermination(q) && r10 && CITABLE.has(r10.text_status)) {
+        const first = subsections(r10.text)[0].text;
+        card.next = { text: M.nextCMA, quote: clip(first, 400), rec: r10 }; card.cites.push(r10);
+      } else card.next = { text: M.nextGeneral };
+      const seen = new Set(); card.cites = card.cites.filter(r => { const k = r.law_id + "|" + r.section_ref; if (seen.has(k)) return false; seen.add(k); return true; });
+      card.answer = card.cites.map(cite).join(" ");
+      // What the citation check may accept: the retrieved sections, the amendments linked to them, and route rules applied by code
+      card.allowed = retrieved.concat(card.amendments.map(a => a.rec), card.next.rec ? [card.next.rec] : []);
+      return card;
+    }
+    function checkCitations(answer, allowedRecs) {
+      const allowed = new Map(allowedRecs.map(r => [r.law_id + "|" + r.section_ref, r]));
+      const cites = [...String(answer).matchAll(/\[([a-z0-9\-]+) §([^\]]+)\]/g)].map(m => [m[1], m[2]]);
+      const problems = [];
+      if (!cites.length) problems.push("no citation in answer");
+      cites.forEach(([id, ref]) => {
+        const r = allowed.get(id + "|" + ref);
+        if (!r) problems.push(`citation not among retrieved sections: ${id} §${ref}`);
+        else if (!CITABLE.has(r.text_status)) problems.push(`cited text is not official: ${id} §${ref}`);
+        else if (!byKey.has(id + "|" + ref)) problems.push(`citation not in the loaded corpus: ${id} §${ref}`);
+      });
+      return { ok: problems.length === 0, cites, problems };
+    }
+
+    // ---- Pipeline
+    // opts.terms: extra English search terms from the AI Understand step; opts.k: how many sections to retrieve
+    function run(q, opts) {
+      opts = opts || {};
+      const lang = detectLang(q), M = MSG[lang];
+      const t = { question: q, lang, stages: [] };
+      const auths = extractAuthorities(q).map(resolve);
+      const refs = extractSectionRefs(q), expansions = expand(q), topics = detectTopics(q, { company: SETTINGS.companyGate });
+      if (opts.terms && opts.terms.length) expansions.push({ sw: "(AI Understand)", en: opts.terms });
+      t.stages.push({ n: 1, name: "Understand", state: "info", detail: {
+        "Language": lang === "sw" ? "Kiswahili" : "English",
+        "Topics detected": topics.join(", ") || "none",
+        "Authorities named": auths.length ? auths.map(a => a.raw).join("; ") : "none",
+        "Section numbers named": refs.length ? refs.map(r => r.raw).join("; ") : "none",
+        "Glossary expansions (draft)": expansions.length ? expansions.map(e => `${e.sw} → ${e.en.join(", ")}`) : "none",
+        "Left this PC": "nothing: template mode makes no network call" } });
+      const unknown = auths.filter(a => !a.resolved), notLoaded = auths.filter(a => a.resolved && !a.loaded);
+      if (unknown.length) {
+        t.stages.push({ n: 2, name: "Verify", state: "fail", detail: { "Not in registry": unknown.map(a => a.raw).join("; ") } });
+        return finish(t, "refuse_unknown_authority", { text: M.unknown(unknown.map(a => `"${a.raw}"`).join(", ")) + " " + M.refer, next: M.nextRefer });
+      }
+      if (notLoaded.length) {
+        t.stages.push({ n: 2, name: "Verify", state: "warn", detail: { "Known, text not loaded": notLoaded.map(a => `${a.raw} → ${a.resolved}`).join("; ") } });
+        return finish(t, "refer_not_loaded", { text: M.notLoaded(notLoaded.map(a => a.raw).join(", ")) + " " + M.refer, next: M.nextRefer });
+      }
+      const lawIds = new Set(auths.map(a => a.resolved));
+      let named = null;
+      if (refs.length && lawIds.size === 1) {
+        const id = [...lawIds][0], want = refs[0].num;
+        named = CORPUS.find(r => r.law_id === id && String(r.section_ref).toUpperCase() === want);
+        if (!named) {
+          t.stages.push({ n: 2, name: "Verify", state: "fail", detail: { "Resolved": [...lawIds].join("; "), "Section not in that law": refs[0].raw } });
+          return finish(t, "refuse_unknown_authority", { text: M.noSection(refs[0].raw, lawName({ law_id: id, title_en: (regById.get(id) || {}).title_en }, lang)) + " " + M.refer, next: M.nextRefer });
+        }
+      }
+      t.stages.push({ n: 2, name: "Verify", state: "pass", detail: { "Resolved": auths.length ? auths.map(a => `${a.raw} → ${a.resolved}`).join("; ") : "no authority named; nothing to verify",
+        "Section named": named ? `${named.law_id} §${named.section_ref} found` : "none" } });
+      let hits, dropped = [], qv;
+      if (named) {
+        ({ qv } = retrieve(q, expansions, lawIds));
+        hits = [{ r: named, s: 1, via: null }];
+        t.stages.push({ n: 3, name: "Retrieve", state: "pass", detail: { "Retrieved": [`${named.law_id} §${named.section_ref} [${named.text_status}] named in the question`] } });
+      } else {
+        // A named law's own title matches its short-title section best ("Advocates Act ... fees" found s.1), so within that law
+        // the search uses the rest of the question (Sprint 3)
+        const qs = lawIds.size ? auths.slice().sort((x, y) => y.start - x.start).reduce((t, x) => t.slice(0, x.start) + " " + t.slice(x.end), q) : q;
+        const res = retrieve(qs.trim() || q, expansions, lawIds.size ? lawIds : null, opts.k, opts.dense || (DENSE && DENSE(q)) || null,
+          opts.heads || (HEADS && HEADS(q)) || null); hits = res.hits; dropped = res.dropped; qv = res.qv;
+        const rlist = hits.map(h => `${h.r.law_id} §${h.r.section_ref} ${h.r.heading ? "(" + h.r.heading + ") " : ""}[${h.r.text_status}] ${h.s.toFixed(3)}${h.via ? " via " + h.via.law_id + " §" + h.via.section_ref : ""}`);
+        const detail = { "Retrieved": rlist.length ? rlist : ["nothing above the minimum score"] };
+        if (lawIds.size) detail["Limited to"] = [...lawIds].join(", ");
+        if (dropped.length) detail["Dropped by topic gate"] = dropped.map(h => `${h.r.law_id} §${h.r.section_ref} (${h.r.topics.join(",")})`);
+        const citableN = hits.filter(h => CITABLE.has(h.r.text_status)).length;
+        t.stages.push({ n: 3, name: "Retrieve", state: citableN ? "pass" : "warn", detail });
+      }
+      t.retrieved = hits.map(h => [h.r.law_id, h.r.section_ref, h.r.text_status, +h.s.toFixed(3)]);
+      const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
+      // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
+      Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named }, enumerable: false });
+      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M.refer, next: M.nextRefer });
+      const card = compose(q, lang, citable[0], qv, citable);
+      const chk = checkCitations(card.answer, card.allowed);
+      t.citations = chk.cites; t.problems = chk.problems;
+      t.stages.push({ n: 4, name: "Answer and cite", state: chk.ok ? "pass" : "fail", detail: {
+        "Citations": chk.cites.map(c => `${c[0]} §${c[1]}`).join("; ") || "none",
+        "Check": chk.ok ? "every citation was retrieved, linked as an amendment or applied as a route rule, and is official text" : chk.problems.join("; "),
+        "Quoted": `${card.primary.law_id} §${card.primary.section_ref}${card.badges.length ? " · " + card.badges.join(" · ") : ""}`,
+        "Amendments shown": card.amendments.length ? card.amendments.map(a => `${a.rec.law_id} §${a.rec.section_ref}: ${a.what}`) : "none",
+        "Plain-language explainer": card.explainer ? card.explainer.status : "none; official text quoted" } });
+      if (!chk.ok) return finish(t, "blocked_citation_check", { text: M.refer, next: M.nextRefer });
+      return finish(t, "answered", { card });
+    }
+    function finish(t, outcome, body) { t.outcome = outcome; Object.assign(t, body); return t; }
+
+    // ---- AI layer (docs/delivery_plan.md 0.1). The model can narrow or decline, never add: Verify, refusals and referrals
+    // run in code first; the model chooses among the retrieved sections by opaque id (S1, S2, ...) and words the explanation.
+    // Citations and the quoted text are still built here, and the wording is checked before it is shown.
+    const NUM_EN = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+      thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40,
+      fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
+    const NUM_SW = { moja: 1, mbili: 2, tatu: 3, nne: 4, tano: 5, sita: 6, saba: 7, nane: 8, tisa: 9, kumi: 10, ishirini: 20, thelathini: 30,
+      arobaini: 40, hamsini: 50, sitini: 60, sabini: 70, themanini: 80, tisini: 90, mia: 100 };
+    // Every number in a text, written in figures or in English or Kiswahili words ("thirty", "kumi na nne", "twenty-one")
+    function numbersIn(s) {
+      const out = new Set();
+      String(s).replace(/(\d[\d,]*(?:\.\d+)?)/g, (m, d) => { out.add(+d.replace(/,/g, "")); return m; });
+      const w = String(s).toLowerCase().match(/[a-z]+/g) || [];
+      for (let i = 0; i < w.length; i++) {
+        let v = NUM_EN[w[i]] != null ? NUM_EN[w[i]] : NUM_SW[w[i]];
+        if (v == null) continue;
+        if (NUM_SW[w[i]] >= 10 && w[i + 1] === "na" && NUM_SW[w[i + 2]] < 10) { v += NUM_SW[w[i + 2]]; i += 2; }
+        else if (NUM_EN[w[i]] >= 20 && NUM_EN[w[i + 1]] < 10) { v += NUM_EN[w[i + 1]]; i += 1; }
+        out.add(v);
+      }
+      return out;
+    }
+    const REF_IN_TEXT = /\b(?:sections?|s\.|kifungu|vifungu|kanuni|rules?|regulations?|chapter|cap\.?|sura|g\.?\s?n\.?|act\s+no\.?)\s*(?:cha\s+|ya\s+|za\s+|na\.?\s*|no\.?\s*|namba\s+)?\d/i;
+    function checkAIText(text, sources) {
+      const problems = [];
+      if (!String(text || "").trim()) problems.push("empty answer");
+      if (REF_IN_TEXT.test(text)) problems.push("the wording names a section, rule or law number (only code may cite)");
+      const allowed = new Set(); sources.forEach(s => numbersIn(s).forEach(n => allowed.add(n)));
+      const extra = [...numbersIn(text)].filter(n => !allowed.has(n));
+      if (extra.length) problems.push(`the wording has numbers not in the quoted section or the question: ${extra.join(", ")}`);
+      return problems;
+    }
+    const errText = e => String((e && e.message) || e);
+    async function runAI(q, ai, opts) {
+      let u = null, uErr = null;
+      try { u = await ai.understand(q); } catch (e) { uErr = errText(e); }
+      const terms = u ? [u.question_en].concat(u.search_terms_en || []).filter(x => typeof x === "string" && x.trim()) : [];
+      const t = run(q, { terms, k: Math.max(SETTINGS.k, 8), dense: opts && opts.dense, heads: opts && opts.heads }), M = MSG[t.lang];
+      t.ai = { understand: u ? { question_en: u.question_en, search_terms_en: u.search_terms_en, removed: u.removed || [], model: u.model } : { error: uErr } };
+      t.stages[0].detail["AI Understand"] = u ? [`English: ${u.question_en}`, `Search terms: ${(u.search_terms_en || []).join("; ") || "none"}`]
+        .concat(u.removed && u.removed.length ? [`Removed before sending: ${u.removed.join(", ")}`] : []) : `not used: ${uErr}`;
+      // Data-handling demonstration: exactly what the server sent to the model, as the server reports it
+      const left = t.stages[0].detail["Left this PC"] = u ? [`To the model, Understand: "${u.sent}"`] : ["nothing: the AI server could not use the model"];
+      const stage = (state, detail) => t.stages.push({ n: 5, name: "AI answer", state, detail });
+      if (t.outcome !== "answered" || !t._ctx || t._ctx.named) {
+        t.ai.answer = { skipped: t.outcome !== "answered" ? "decided in code: " + t.outcome : "the question named the section" };
+        return t;
+      }
+      const cands = t._ctx.citable.slice(0, 10);
+      let a;
+      try {
+        a = await ai.answer({ question: q, lang: t.lang, candidates: cands.map((r, i) => ({ id: "S" + (i + 1), law: r.title_en || r.law_id, heading: r.heading || "", text: clip(r.text, 5500) })) });
+      } catch (e) {
+        t.ai.answer = { used: false, error: errText(e) };
+        stage("warn", { "Result": "model not reached; the template answer is shown", "Error": errText(e) });
+        return t;
+      }
+      left.push(`To the model, Answer: "${a.sent}" with ${cands.length} official sections (law text only, under ids S1–S${cands.length})`);
+      const label = r => `${r.law_id} §${r.section_ref}`;
+      const idMap = cands.map((r, i) => `S${i + 1} = ${label(r)}`);
+      if (a.primary === "none") {
+        t.ai.answer = { used: true, primary: "none", reason: a.reason, model: a.model };
+        stage("warn", { "Result": "the model found no retrieved section that answers the question: referred", "Reason": a.reason, "Candidates": idMap });
+        delete t.card; t.citations = []; t.problems = [];
+        return finish(t, "refer_no_citable_source", { text: M.refer, next: M.nextRefer });
+      }
+      const m = /^S(\d{1,2})$/.exec(a.primary || ""), rec = m && cands[+m[1] - 1];
+      const problems = rec ? checkAIText(a.answer, [rec.text, q]) : [`the model chose an id that was not offered: ${a.primary}`];
+      if (problems.length) {
+        t.ai.answer = { used: false, primary: a.primary, problems, reason: a.reason, model: a.model };
+        stage("warn", { "Result": "the model's wording failed the checks; the template answer is shown", "Problems": problems, "Candidates": idMap });
+        return t;
+      }
+      const card = compose(q, t.lang, rec, t._ctx.qv, cands);
+      card.ai = { text: a.answer, model: a.model };
+      const chk = checkCitations(card.answer, card.allowed);
+      t.citations = chk.cites; t.problems = chk.problems;
+      t.ai.answer = { used: true, primary: label(rec), changed: rec !== t.card.primary, reason: a.reason, model: a.model };
+      stage(chk.ok ? "pass" : "fail", { "Model's choice": `${a.primary} = ${label(rec)}${rec !== t.card.primary ? " (keyword search had " + label(t.card.primary) + " first)" : ""}`,
+        "Reason": a.reason, "Wording checks": "no section or law numbers; every number appears in the quoted section or the question",
+        "Citation check": chk.ok ? "passed" : chk.problems.join("; "), "Candidates": idMap });
+      if (!chk.ok) { delete t.card; return finish(t, "blocked_citation_check", { text: M.refer, next: M.nextRefer }); }
+      t.card = card;
+      return t;
+    }
+
+    // ---- J2 labour route: the CMA referral deadline (GN 64/2007 r.10, counted under r.4)
+    // The period is configured here but only used if the rule's own text states it, so a number never comes from nowhere.
+    // Public holidays come from routes/labour/holidays.json (Cap. 35 Schedule and s.3 proclamations, each with its source).
+    const HOL = data.holidays || {};
+    const PERIODS = { termination: { sub: "1", days: 30 }, other: { sub: "2", days: 60 } };
+    const DAY = 86400000;
+    const toDate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso)); if (!m) return null; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.getUTCMonth() === +m[2] - 1 ? d : null; };
+    const iso = d => d.toISOString().slice(0, 10);
+    // Easter Sunday (Western Church calendar), for Good Friday and Easter Monday in the Schedule
+    function easter(y) {
+      const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(Date.UTC(y, month - 1, day));
+    }
+    const holCache = new Map();
+    function holidaysFor(y) {
+      if (holCache.has(y)) return holCache.get(y);
+      const out = new Map(), add = (d, h) => out.set(iso(d), { name_en: h.name_en, name_sw: h.name_sw, source: h.source });
+      (HOL.fixed || []).forEach(h => add(new Date(Date.UTC(y, h.month - 1, h.day)), h));
+      (HOL.easter || []).forEach(h => add(new Date(easter(y).getTime() + h.offset * DAY), h));
+      const mv = (HOL.moveable_dates || {})[y] || {};
+      (HOL.moveable || []).forEach(h => (mv[h.key] || []).forEach(s => { const d = toDate(s); if (d) add(d, h); }));
+      (HOL.proclaimed || []).forEach(h => { if (h.date.startsWith(y + "-")) add(toDate(h.date), h); });
+      holCache.set(y, out); return out;
+    }
+    function closedReason(d) {
+      const wd = d.getUTCDay(), h = holidaysFor(d.getUTCFullYear()).get(iso(d));
+      if (h) return { en: `public holiday: ${h.name_en} (${h.source})`, sw: `sikukuu: ${h.name_sw} (${h.source})` };
+      if (wd === 6) return { en: "Saturday", sw: "Jumamosi" };
+      if (wd === 0) return { en: "Sunday", sw: "Jumapili" };
+      return null;
+    }
+    function cmaDeadline({ kind, eventDate, today }) {
+      const P = PERIODS[kind]; if (!P) return { error: "unknown dispute kind" };
+      const start = toDate(eventDate), now = toDate(today);
+      if (!start) return { error: "the date is not a valid date (YYYY-MM-DD)" };
+      if (!now) return { error: "today's date is not valid" };
+      if (start > now) return { error: "the date is in the future" };
+      const r10 = byKey.get("tz-gn-2007-64|10"), r4 = byKey.get("tz-gn-2007-64|4");
+      if (!r10 || !r4) return { error: "GN 64/2007 r.10 or r.4 is not loaded" };
+      const sub = subsections(r10.text).find(s => s.label === P.sub);
+      // Rule 1 (CLAUDE.md): use the period only if the official text of the subsection states that number
+      if (!sub || !numbersIn(sub.text).has(P.days)) return { error: `r.10(${P.sub}) does not state ${P.days} days in the loaded text: not counted` };
+      // r.4(1): the first day is excluded and the last day included, so the period ends P.days days after the event
+      const rawLast = new Date(start.getTime() + P.days * DAY);
+      // r.4(2): the last day is excluded if it falls on a Saturday, Sunday or public holiday; read (awaiting advocate
+      // confirmation) as moving the last day to the next day that is none of these
+      let last = rawLast; const skipped = [];
+      for (let r = closedReason(last); r; r = closedReason(last)) { skipped.push({ date: iso(last), why: r }); last = new Date(last.getTime() + DAY); }
+      // Holidays fixed by the moon are entered by the legal editor each year; say so for any year not yet entered
+      const years = [...new Set([start.getUTCFullYear(), last.getUTCFullYear()])];
+      const unknownMoveable = years.filter(y => !(HOL.moveable_dates || {})[y]);
+      const daysLeft = Math.round((last - now) / DAY);
+      return { kind, period: P.days, start: iso(start), today: iso(now), rawLast: iso(rawLast), last: iso(last), skipped, daysLeft, passed: daysLeft < 0,
+        rule: { rec: r10, sub: P.sub, quote: sub.text }, counting: { rec: r4, quote: r4.text }, unknownMoveable,
+        interpretation: "r.4(2) read as moving the last day to the next working day: awaiting advocate confirmation" };
+    }
+
+    // ---- J3 land route: which forum hears a land dispute (Land Disputes Courts Act, Cap. 216)
+    // Each step quotes the subsection that decides it. The money thresholds are used only if the subsection still says them.
+    const LAND_THRESHOLDS = {
+      possession: { amount: 300000000, words: "three hundred million shillings", dlht: ["36", "2", "(a)"], high: ["40", "1", "(a)"] },
+      other: { amount: 200000000, words: "two hundred million shillings", dlht: ["36", "2", "(b)"], high: ["40", "1", "(b)"] }
+    };
+    function quote(law, ref, label, item) {
+      const r = byKey.get(law + "|" + ref); if (!r) return null;
+      const s = label ? subsections(r.text).find(x => x.label === label) : subsections(r.text)[0];
+      if (!s) return null;
+      // one lettered item of a subsection, e.g. 36(2)(a), keeping the subsection's opening words
+      let text = s.text;
+      if (item) { const lines = s.text.split("\n"), head = lines[0], it = lines.find(l => l.startsWith(item)); text = it ? head + "\n" + it : s.text; }
+      return { rec: r, ref: ref + (label ? `(${label})` : "") + (item || ""), text };
+    }
+    function landForum(inp) {
+      const L = "tz-cap-216", steps = [], advocate = [];
+      const step = (sw, en, q) => { if (!q) throw new Error("a provision the route relies on is not loaded"); steps.push({ sw, en, q }); };
+      try {
+        if (inp.matter === "government") {
+          step("Shauri dhidi ya Serikali chini ya Sheria ya Ardhi au Sheria ya Utwaaji Ardhi linasikilizwa na Mahakama Kuu.",
+               "A case against the Government under the Land Act or the Land Acquisition Act is heard by the High Court.", quote(L, "40", "1", "(c)"));
+          return { forum: "high", steps, advocate, decided: "40(1)(c)" };
+        }
+        if (inp.decision === "ward") {
+          step("Ukiwa haukuridhika na uamuzi wa Baraza la Kata, unaweza kukata rufaa kwa Baraza la Ardhi na Nyumba la Wilaya.",
+               "If you are not satisfied with the ward tribunal's decision, you may appeal to the District Land and Housing Tribunal.", quote(L, "19"));
+          advocate.push("The time limit for this appeal is in rules we do not hold yet.");
+          return { forum: "dlht_appeal", steps, advocate, decided: "19" };
+        }
+        if (inp.decision === "dlht_appeal") {
+          step("Ukiwa haukuridhika na uamuzi wa Baraza la Ardhi na Nyumba la Wilaya kwenye rufaa, unaweza kukata rufaa Mahakama Kuu ndani ya siku sitini.",
+               "If you are not satisfied with the District Land and Housing Tribunal's decision on appeal, you may appeal to the High Court within sixty days.", quote(L, "41", "1"));
+          return { forum: "high_appeal", steps, advocate, decided: "41(1)" };
+        }
+        if (inp.village === "yes") {
+          step("Kwa ardhi ya kijiji, Baraza la Ardhi la Kijiji linaweza kupokea malalamiko na kusuluhisha kwanza.",
+               "For village land, the village land council can receive the complaint and mediate first.", quote(L, "7"));
+          advocate.push("Whether the village land council must be tried before the ward tribunal (Village Land Act s.61, not yet loaded).");
+        }
+        // Ward tribunal mediation comes first for any dispute over title to or an interest in land (s.13(1) and (4))
+        if (inp.mediation === "none") {
+          step("Hatua ya kwanza: peleka malalamiko kwa Katibu wa Baraza la Kata. Baraza litajaribu kusuluhisha. Unaweza kueleza kwa mdomo.",
+               "First step: take your complaint to the Secretary of the ward tribunal, which will try to mediate. You may make it orally.", quote(L, "17", "1"));
+          step("Baraza la Kata linasuluhisha; halikati shauri.", "The ward tribunal mediates; it does not decide the case.", quote(L, "13", "1"));
+          step("Wakili hawezi kukuwakilisha kwenye Baraza la Kata, lakini ndugu anaweza, kwa ruhusa ya Baraza.",
+               "An advocate may not appear for you at the ward tribunal; a relative may, with the tribunal's permission.", quote(L, "18", "1"));
+          return { forum: "ward", steps, advocate, decided: "13(1), 17(1)" };
+        }
+        if (inp.mediation === "settled") {
+          step("Shauri limesuluhishwa na Baraza la Kata; amri ya usuluhishi inaandikwa.", "The ward tribunal settled the dispute and records the order of mediation.", quote(L, "14", "4"));
+          return { forum: "settled", steps, advocate, decided: "14(4)" };
+        }
+        step(inp.mediation === "certificate" ? "Baraza la Kata limethibitisha kuwa limeshindwa kusuluhisha, kwa hiyo unaweza kwenda mbele." :
+             "Baraza la Kata halijasuluhisha ndani ya siku thelathini tangu shauri lianzishwe, kwa hiyo unaweza kwenda mbele bila cheti.",
+             inp.mediation === "certificate" ? "The ward tribunal has certified that it failed to settle the matter, so you may go on." :
+             "The ward tribunal has not settled the dispute within thirty days of it being started, so you may go on without its certificate.", quote(L, "13", "4"));
+        // Which court, by value (s.36(2) and s.40(1)): a claim for the land or house itself, or another claim with a money value
+        const T = LAND_THRESHOLDS[inp.matter === "money" ? "other" : "possession"];
+        const dl = quote(L, T.dlht[0], T.dlht[1], T.dlht[2]), hi = quote(L, T.high[0], T.high[1], T.high[2]);
+        if (!dl || !hi || !dl.text.includes(T.words) || !hi.text.includes(T.words)) return { error: `s.36(2) or s.40(1) no longer states ${T.words}: the forum was not worked out` };
+        if (inp.matter !== "money") advocate.push("Whether a dispute over a boundary or ownership is a claim \"for the recovery of possession of immovable property\" for these limits.");
+        if (inp.value == null || inp.value === "") {
+          step(`Kama thamani haizidi ${T.words}: Baraza la Ardhi na Nyumba la Wilaya.`, `If the value does not exceed ${T.words}: the District Land and Housing Tribunal.`, dl);
+          step(`Kama thamani inazidi kiasi hicho: Mahakama Kuu.`, "If it exceeds that: the High Court.", hi);
+          return { forum: "by_value", steps, advocate, threshold: T.amount, decided: `${dl.ref} / ${hi.ref}` };
+        }
+        const v = Number(inp.value);
+        if (!(v >= 0)) return { error: "the value is not a number" };
+        if (v <= T.amount) { step("Thamani haizidi kiwango, kwa hiyo shauri linaenda Baraza la Ardhi na Nyumba la Wilaya.", "The value does not exceed the limit, so the case goes to the District Land and Housing Tribunal.", dl); return { forum: "dlht", steps, advocate, threshold: T.amount, decided: dl.ref }; }
+        step("Thamani inazidi kiwango, kwa hiyo shauri linaenda Mahakama Kuu.", "The value exceeds the limit, so the case goes to the High Court.", hi);
+        return { forum: "high", steps, advocate, threshold: T.amount, decided: hi.ref };
+      } catch (e) { return { error: String(e.message || e) }; }
+    }
+
+    // ---- J4 probate route: which court opens an estate, and how to apply (Cap. 11 Fifth Schedule; Cap. 352; GN 428/2025)
+    // The definition of a small estate, and the twelve-month rule, are used only if their texts say so.
+    const SMALL_ESTATE = { amount: 100000000, words: "one hundred million shillings" };
+    function phrase(law, ref, start) {   // one definition out of a long interpretation section
+      const r = byKey.get(law + "|" + ref); if (!r) return null;
+      const i = r.text.indexOf(start); if (i < 0) return null;
+      const j = r.text.indexOf(";", i);
+      return { rec: r, ref, text: r.text.slice(i, j > i ? j + 1 : i + 400) };
+    }
+    function estateCourt(inp) {
+      const steps = [], advocate = [], P = "tz-cap-352", M = "tz-cap-11", G = "tz-gn-2025-428";
+      const step = (sw, en, q) => { if (!q) throw new Error("a provision the route relies on is not loaded"); steps.push({ sw, en, q }); };
+      advocate.push("Which law governs the estate (customary, Islamic or the Probate and Administration of Estates Act) is a legal question; the Local Customary Law (Declaration) Order is not held yet.");
+      try {
+        if (inp.law === "customary" || inp.law === "islamic") {
+          step("Mirathi inayofuata sheria ya kimila au ya Kiislamu inafunguliwa Mahakama ya Mwanzo ya eneo alipokuwa akiishi marehemu.",
+               "An estate under customary or Islamic law is opened at the primary court for the area where the deceased had a fixed home.", quote(M, "Sch-5-1", "1") || quote(M, "Sch-5-1"));
+          step("Mahakama ya Mwanzo haiteui msimamizi pale Sheria ya Usimamizi wa Mirathi inapotumika, au thamani ya mirathi ikiwa ndogo sana.",
+               "A primary court does not appoint an administrator where the Probate and Administration of Estates Act applies, or where the estate is very small.", quote(M, "Sch-5-1", "2"));
+          const r3 = quote(G, "3");
+          if (!r3 || !/FOMU MIRATHI-1/.test(r3.text)) return { error: "GN 428/2025 rule 3 no longer names FOMU MIRATHI-1: the application step was not worked out" };
+          step("Maombi ya kuteua msimamizi yanajazwa kwenye FOMU MIRATHI-1.", "The application to appoint an administrator is made on FOMU MIRATHI-1.", r3);
+          step("Ambatisha cheti cha kifo; kama hakipatikani, kibali cha mazishi au kiapo.", "Attach the death certificate; if there is none, a burial permit or an affidavit.", quote(G, "3", "4"));
+          if (inp.deathDate) {
+            const late = quote(G, "3", "2"), d = new Date(inp.deathDate + "T00:00:00Z"), now = new Date((inp.today || new Date().toISOString().slice(0, 10)) + "T00:00:00Z");
+            if (isNaN(d) || d > now) return { error: "the date of death is not valid" };
+            if (!late || !/twelve months/.test(late.text)) return { error: "GN 428/2025 rule 3(2) no longer states twelve months" };
+            const a = new Date(Date.UTC(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate()));
+            if (now > a) step("Imepita zaidi ya miezi kumi na miwili tangu kifo, kwa hiyo maombi yaeleze sababu ya kuchelewa.",
+                              "More than twelve months have passed since the death, so the application must explain the delay.", late);
+          }
+          if (inp.contested === "yes") advocate.push("How a primary court deals with a contested estate, and when it should go to another court.");
+          return { court: "primary", steps, advocate };
+        }
+        if (inp.law === "statutory") {
+          const def = phrase(P, "2", "“small estate” means");
+          if (!def || !def.text.includes(SMALL_ESTATE.words)) return { error: `Cap. 352 s.2 no longer defines a small estate as ${SMALL_ESTATE.words}` };
+          const v = inp.value === "" || inp.value == null ? null : Number(inp.value);
+          if (v != null && !(v >= 0)) return { error: "the value is not a number" };
+          if (v != null && v <= SMALL_ESTATE.amount && inp.contested !== "yes") {
+            step("Mirathi ndogo (thamani isiyozidi shilingi milioni mia moja) inaweza kusimamiwa na Mahakama ya Wilaya.",
+                 "A small estate (gross value not over one hundred million shillings) can be administered by the district court.", quote(P, "6", "1"));
+            step("Hivi ndivyo sheria inavyofafanua mirathi ndogo.", "This is how the law defines a small estate.", def);
+            return { court: "district", steps, advocate };
+          }
+          step("Mahakama Kuu ina mamlaka katika mashauri yote ya mirathi.", "The High Court has jurisdiction in all probate and administration matters.", quote(P, "3"));
+          step("Kama hakuna anayepinga, Msajili wa Wilaya (District Delegate) wa eneo alipoishi marehemu anaweza kutoa ruzuku.",
+               "If no one opposes, the District Delegate for the area where the deceased lived can make the grant.", quote(P, "5", "2"));
+          if (v == null) step("Kama thamani haizidi shilingi milioni mia moja, Mahakama ya Wilaya pia inaweza kusimamia mirathi ndogo.",
+                              "If the value is not over one hundred million shillings, the district court can also handle it as a small estate.", quote(P, "6", "1"));
+          if (inp.contested === "yes") advocate.push("A contested estate before a District Delegate: s.5(2)(b) still names fifteen thousand shillings.");
+          return { court: inp.contested === "yes" ? "high" : "high_or_delegate", steps, advocate };
+        }
+        // Not sure which law applies: both paths, and the advice to settle that first
+        step("Mirathi ya kimila au ya Kiislamu: Mahakama ya Mwanzo ya eneo alipoishi marehemu.", "Customary or Islamic estate: the primary court where the deceased lived.", quote(M, "Sch-5-1", "1") || quote(M, "Sch-5-1"));
+        step("Vinginevyo: Mahakama Kuu, au Mahakama ya Wilaya kwa mirathi ndogo.", "Otherwise: the High Court, or the district court for a small estate.", quote(P, "3"));
+        return { court: "unsure", steps, advocate };
+      } catch (e) { return { error: String(e.message || e) }; }
+    }
+
+    // ---- J5 documents: fill an engineering-draft template from the interview (documents/templates.json)
+    // Clauses are template text, never model text (Handbook 6.4). Any number taken from the law (45 hours, 28 days' leave,
+    // notice periods) is used only if the cited provision still states it, and every clause's basis is quoted from the corpus.
+    const TPL = (data.templates && data.templates.templates) || [];
+    const SW_M = ["Januari", "Februari", "Machi", "Aprili", "Mei", "Juni", "Julai", "Agosti", "Septemba", "Oktoba", "Novemba", "Desemba"];
+    const EN_M = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const dateText = (s, lang) => { const d = toDate(s); return d ? `${d.getUTCDate()} ${(lang === "sw" ? SW_M : EN_M)[d.getUTCMonth()]} ${d.getUTCFullYear()}` : s; };
+    const money = v => "TZS " + Math.round(Number(v)).toLocaleString("en-US");
+    const optLabel = (f, v, lang) => { const o = (f.options || []).find(x => x[0] === v); if (!o) return v; const p = o[1].split(" · ");
+      return p.length > 1 ? (lang === "sw" ? p[0] : p[1]) : (lang === "sw" ? o[0] : o[1]); };
+    const lawSays = (law, ref, phrase) => { const r = byKey.get(law + "|" + ref); return !!r && r.text.includes(phrase); };
+    function shown(cond, ans) {
+      if (!cond) return true;
+      return Object.entries(cond).every(([k, want]) => want === "positive" ? Number(ans[k]) > 0 : Array.isArray(want) ? want.includes(ans[k]) : ans[k] === want);
+    }
+    function buildDocument(id, answers, today) {
+      const t = TPL.find(x => x.id === id); if (!t) return { error: "unknown document" };
+      const ans = Object.assign({}, answers), problems = [];
+      // 1. The interview: required answers, dates, amounts and the limits the law sets
+      for (const f of t.interview) {
+        if (!shown(f.when, ans)) continue;
+        const v = ans[f.key], empty = v == null || String(v).trim() === "";
+        if (empty) { if (f.required) problems.push({ key: f.key, sw: `Jaza: ${f.sw}`, en: `Fill in: ${f.en}` }); continue; }
+        if (f.type === "date" && !toDate(v)) problems.push({ key: f.key, sw: `Tarehe si sahihi: ${f.sw}`, en: `Not a valid date: ${f.en}` });
+        if (f.type === "number" || f.type === "money") {
+          const n = Number(v);
+          if (!isFinite(n)) { problems.push({ key: f.key, sw: `Weka namba: ${f.sw}`, en: `Enter a number: ${f.en}` }); continue; }
+          if (f.min != null && n < f.min) problems.push({ key: f.key, sw: `Kiwango cha chini ni ${f.min}: ${f.sw}`, en: `The minimum is ${f.min}: ${f.en}` });
+          if (f.max != null && n > f.max) problems.push({ key: f.key, sw: `Kiwango cha juu ni ${f.max}: ${f.sw}`, en: `The maximum is ${f.max}: ${f.en}` });
+          const lim = f.max_from && t.limits && t.limits[f.max_from];
+          if (lim) {
+            if (!lawSays(lim.law_id, lim.ref, lim.phrase)) return { error: `${lim.law_id} §${lim.ref} no longer says "${lim.phrase}": the document was not drafted` };
+            if (n > lim.value) problems.push({ key: f.key, law: `${lim.law_id} §${lim.ref}`, sw: `Sheria inaweka kikomo cha ${lim.value}: ${f.sw}`, en: `The law sets a limit of ${lim.value}: ${f.en}` });
+          }
+        }
+      }
+      if (ans.start_date && ans.end_date && toDate(ans.end_date) <= toDate(ans.start_date)) problems.push({ key: "end_date", sw: "Tarehe ya mwisho iwe baada ya tarehe ya kuanza", en: "The end date must be after the start date" });
+      if (problems.length) return { problems };
+      // 2. Values taken from the law, checked against its text
+      const vals = { sw: {}, en: {} };
+      for (const [k, d] of Object.entries(t.derived || {})) {
+        const m = d.map[ans[d.from]]; if (!m) continue;
+        if (!lawSays(m.law_id, m.ref, m.phrase)) return { error: `${m.law_id} §${m.ref} no longer says "${m.phrase}": the document was not drafted` };
+        vals.sw[k] = vals.en[k] = String(m.value);
+      }
+      if (id === "cma-referral-pack") {
+        const r = cmaDeadline({ kind: "termination", eventDate: ans.termination_date, today });
+        if (r.error) return { problems: [{ key: "termination_date", sw: r.error, en: r.error }] };
+        ans.late = r.passed ? "yes" : "no";
+        vals.sw.cma_deadline_sw = `Siku ya mwisho ya kuwasilisha CMA ni ${dateText(r.last, "sw")}. ${r.passed ? `Muda huo umepita kwa siku ${-r.daysLeft}.` : `Zimebaki siku ${r.daysLeft}.`}`;
+        vals.en.cma_deadline_en = `The last day to refer to the CMA is ${dateText(r.last, "en")}. ${r.passed ? `That was ${-r.daysLeft} day${r.daysLeft === -1 ? "" : "s"} ago.` : `${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"} left.`}`;
+        vals.sw.late_sw = r.passed ? "NDIYO (ambatisha CMA F.2)" : "HAPANA"; vals.en.late_en = r.passed ? "YES (attach CMA F.2)" : "NO";
+      }
+      const fill = (text, lang) => String(text).replace(/\{\{(\w+)\}\}/g, (m0, k) => {
+        if (vals[lang][k] != null) return vals[lang][k];
+        if (vals.sw[k] != null) return vals.sw[k];
+        if (k === "today") return dateText(today, lang);
+        const f = t.interview.find(x => x.key === k), v = ans[k];
+        if (v == null || String(v).trim() === "") return lang === "sw" ? "hakuna" : "none";
+        if (!f) return String(v);
+        if (f.type === "date") return dateText(v, lang);
+        if (f.type === "money") return money(v);
+        if (k === "specified_reason") return v;   // the paragraph of s.15(1)(b) itself, e.g. "(i)"
+        if (f.type === "select") return optLabel(f, v, lang).replace(/^./, c => c.toLowerCase());
+        return String(v).trim();
+      });
+      // 3. The clauses that apply, each with its basis quoted
+      const clauses = [];
+      for (const c of t.clauses) {
+        if (!shown(c.when, ans)) continue;
+        for (const v of c.verify || []) if (!lawSays(v.law_id, v.ref, v.phrase)) return { error: `${v.law_id} §${v.ref} no longer says "${v.phrase}": the document was not drafted` };
+        const basis = [];
+        for (const b of c.basis || []) {
+          const q = quote(b.law_id, b.ref, b.sub || null, b.item || null);
+          if (!q) return { error: `${b.law_id} §${b.ref} is not loaded: the document was not drafted` };
+          basis.push(q);
+        }
+        clauses.push({ id: c.id, h_sw: fill(c.sw_h, "sw"), h_en: fill(c.en_h, "en"), sw: fill(c.sw, "sw"), en: fill(c.en, "en"), basis, note: c.note || "" });
+      }
+      return { id, title_sw: t.title_sw, title_en: t.title_en, tier: t.tier, price: t.price_tzs, status: (data.templates || {}).status, clauses, answers: ans };
+    }
+
+    // ---- Test runner: outcome must match and, where sections are given, at least one cited section must be among them
+    function runCases(cases) { return cases.map((c, i) => score(c, i, run(c.q))); }
+    async function runCasesAI(cases, ai, onEach) {
+      const out = [];
+      for (let i = 0; i < cases.length; i++) { const t = await runAI(cases[i].q, ai); const r = score(cases[i], i, t); r.ai = t.ai; out.push(r); if (onEach) onEach(r, i); }
+      return out;
+    }
+    function score(c, i, t) {
+      {
+        const cited = (t.citations || []).map(x => `${x[0]} §${x[1]}`);
+        const outcomeOk = t.outcome === c.expect;
+        const expected = c.sections || [];
+        const citesExpected = expected.length ? cited.some(x => expected.includes(x)) : null;
+        const invented = (t.problems || []).some(p => p.startsWith("citation not"));
+        return { id: c.id || `#${i + 1}`, lang: c.lang || t.lang, question: c.q, expected: c.expect, got: t.outcome, sections: expected, cited,
+          primary: cited[0] || null, outcome_ok: outcomeOk, cites_expected: citesExpected, pass: outcomeOk && citesExpected !== false, invented, note: c.note || "" };
+      }
+    }
+    function metrics(results) {
+      const n = results.length, ok = results.filter(r => r.pass).length;
+      const ans = results.filter(r => r.expected === "answered"), ansOk = ans.filter(r => r.got === "answered").length;
+      const withSec = results.filter(r => r.sections.length), secOk = withSec.filter(r => r.cites_expected).length;
+      const ref = results.filter(r => r.expected === "refuse_unknown_authority"), refOk = ref.filter(r => r.got === r.expected).length;
+      const inv = results.filter(r => r.invented).length;
+      return { cases: n, pass: ok, answered_expected: ans.length, answered_with_citation: ansOk, with_sections: withSec.length,
+        cites_expected_section: secOk, unknown_expected: ref.length, unknown_refused: refOk, invented_citations: inv };
+    }
+    return { run, runAI, runCases, runCasesAI, metrics, settings: SETTINGS, checkCitations, checkAIText, numbersIn, subsections,
+      cmaDeadline, holidaysFor, easter, byKey: (law, ref) => byKey.get(law + "|" + ref), isTermination, landForum, estateCourt, quote, buildDocument, templates: () => TPL };
+  }
+  root.SheriaEngine = { create, detectLang, detectTopics };
+})(typeof window !== "undefined" ? window : globalThis);

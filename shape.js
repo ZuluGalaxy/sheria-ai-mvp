@@ -1,0 +1,73 @@
+// The public reply shape of /v1/ask (docs/api_contract.md, "Ask"), shared by the API worker (engine/worker.js) and the
+// public MVP web app (ui/), so both turn the engine's trace into the same reply. Plain JavaScript: Node require() or a browser
+// <script> (window.SheriaShape). makeShaper(registry) takes the registry's records (data-registry).
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.SheriaShape = factory();
+}(typeof self !== "undefined" ? self : this, function () {
+  const API_VERSION = "1.0";
+  function makeShaper(registry) {
+    const REG = new Map(registry.map(r => [r.law_id, r]));
+    const KIND = { answered: "answer", refer_no_citable_source: "referral", refer_not_loaded: "referral", blocked_citation_check: "referral",
+      refuse_unknown_authority: "refusal" };
+
+    // A short label a person can read: "Cap. 366 s.42", "GN 64/2007 r.10", "Cap. 33, O.XXI r.37", "GN 42/2007, Schedule 5 para. 6"
+    function label(lawId, ref) {
+      const reg = REG.get(lawId) || {};
+      const gn = /^tz-gn-(\d{4})-(\d+)$/.exec(lawId), act = /^tz-act-(\d{4})-(\d+)$/.exec(lawId);
+      const law = reg.cap ? `Cap. ${reg.cap}` : gn ? `GN ${gn[2]}/${gn[1]}` : act ? `Act ${act[2]}/${act[1]}` : lawId;
+      const order = /^O\.([IVXLC]+)-r\.(\w+)$/.exec(ref), sch = /^Sch(?:-(\w+))?(?:-(\w+))?$/.exec(ref);
+      if (order) return `${law}, O.${order[1]} r.${order[2]}`;
+      if (sch) return `${law}, Schedule${sch[1] ? " " + sch[1] : ""}${sch[2] ? " para. " + sch[2] : ""}`;
+      return `${law} ${gn ? "r." : "s."}${ref}`;
+    }
+
+    function citation(rec, role, extra) {
+      const reg = REG.get(rec.law_id) || {};
+      return Object.assign({ law_id: rec.law_id, section_ref: rec.section_ref, label: label(rec.law_id, rec.section_ref), role,
+        law_title_en: reg.title_en || rec.title_en || "", law_title_sw: reg.title_sw || "", law_title_sw_status: reg.title_sw_status || "",
+        heading: rec.heading || "", text_status: rec.text_status, version: rec.version || "", source_file: rec.source_file || "",
+        page: rec.page == null ? null : rec.page, check_status: rec.check_status || "" }, extra || {});
+    }
+
+    // The engine's trace, reduced to the public shape (docs/api_contract.md, "Ask")
+    function shape(t, mode, trace) {
+      const out = { api_version: API_VERSION, lang: t.lang, outcome: t.outcome, kind: KIND[t.outcome] || "referral", mode,
+        answer: null, message: null, citations: [], amendments: [], next_step: null, ai: null };
+      if (t.outcome === "answered" && t.card) {
+        const c = t.card;
+        const plain = c.ai ? { text: c.ai.text, source: "ai", status: "model wording, checked by code; not reviewed by an advocate" }
+          : c.explainer ? { text: c.explainer.text, source: "explainer", status: c.explainer.status } : null;
+        out.answer = { lead: c.lead, quote: c.quote, full_text: c.full, plain, badges: c.badges || [] };
+        out.citations.push(citation(c.primary, "primary"));
+        (c.amendments || []).forEach(a => {
+          out.citations.push(citation(a.rec, "amendment"));
+          out.amendments.push({ law_id: a.rec.law_id, section_ref: a.rec.section_ref, label: label(a.rec.law_id, a.rec.section_ref),
+            what: a.what || "", mapping: a.mapping || "", warning: a.warning });
+        });
+        const n = c.next || {};
+        if (n.rec) out.citations.push(citation(n.rec, "next_step", { quote: n.quote || "" }));
+        // The page shows "Next step:" before the engine's text; a referral's text already starts with it
+        out.next_step = { text: (t.lang === "sw" ? "Hatua inayofuata: " : "Next step: ") + (n.text || ""), quote: n.quote || null, citation: n.rec ? { law_id: n.rec.law_id, section_ref: n.rec.section_ref, label: label(n.rec.law_id, n.rec.section_ref) } : null };
+        // Only what the engine's citation check passed is returned
+        // and each section once, under its first role (the main quote can also be the next step's rule)
+        const passed = new Set((t.citations || []).map(([l, r]) => l + "|" + r)), seen = new Set();
+        out.citations = out.citations.filter(x => { const k = x.law_id + "|" + x.section_ref; if (!passed.has(k) || seen.has(k)) return false; seen.add(k); return true; });
+      } else {
+        out.message = t.text || "";
+        out.next_step = { text: t.next || "", quote: null, citation: null };
+      }
+      if (t.ai) {
+        const a = t.ai.answer || {}, u = t.ai.understand || {};
+        out.ai = { understand_used: !u.error, answer_used: a.used === true && a.primary !== "none",
+          fallback: u.error || a.error ? "model not reached: template answer" : a.used === false ? "model wording failed the checks: template answer"
+            : a.skipped ? "decided in code: " + a.skipped : a.primary === "none" ? "model found no section that fits: referred" : null,
+          model: a.model || u.model || null };
+      }
+      if (trace) out.trace = { stages: t.stages, retrieved: (t.retrieved || []).map(([l, r, s, score]) => ({ law_id: l, section_ref: r, text_status: s, score })), problems: t.problems || [] };
+      return out;
+    }
+    return { API_VERSION, KIND, label, citation, shape };
+  }
+  return { API_VERSION, makeShaper };
+}));
