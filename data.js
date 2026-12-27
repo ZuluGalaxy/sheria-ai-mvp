@@ -86,4 +86,4 @@ window.SHERIA_TOPICS = [
   }
  }
 ];
-window.SHERIA_BUILD = {"corpus":"mvp-v1","laws":33,"records":3438,"renderings_sw":76,"built":"2026-12-27","commit":"1f5720c"};
+window.SHERIA_BUILD = {"corpus":"mvp-v1","laws":33,"records":3438,"renderings_sw":76,"built":"2026-12-27","commit":"1ebbe49"};
