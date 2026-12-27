@@ -9,7 +9,7 @@
       advocate: "Ongea na wakili", lawyer: "Wakili", ask: "Swali lako", prompt: "Chagua swali, au andika lako:",
       privacy: "Usiandike majina wala namba.",
       privacyFull: "Usiandike jina lako wala la mtu mwingine, namba ya simu, wala namba ya kitambulisho (NIDA, TIN). Eleza tu kilichotokea.",
-      tag: "Majaribio · si ushauri wa kisheria", more: "Uliza zaidi kuhusu hili…", again: "Swali Jipya", law: "Kifungu chote", lessLaw: "Ficha kifungu",
+      tag: "Majaribio · si ushauri wa kisheria", more: "Uliza swali jingine…", ruleShow: "Soma kanuni", ruleHide: "Ficha kanuni", again: "Swali Jipya", law: "Kifungu chote", lessLaw: "Ficha kifungu",
       says: "inasema:", readSw: "Soma kwa Kiswahili", hideSw: "Soma kwa Kiingereza", check: "Maandishi yanasubiri ukaguzi", menu: "Menyu", help: "Msaada",
       mNew: "Swali Jipya", mHome: "Nyumbani", mAdvocate: "Ongea Na Wakili", mLaw: "Sheria", mLaws: "Sheria Na Kanuni", soon: "Inakuja", mTopics: "Mada",
       mTerms: "Masharti Na Sera Ya Faragha", mAbout: "Kuhusu Sheria A.I.",
@@ -34,7 +34,7 @@
       advocate: "Talk to an advocate", lawyer: "Advocate", ask: "Your question", prompt: "Pick a question, or type your own:",
       privacy: "Do not type names or numbers.",
       privacyFull: "Do not type your name or anyone else's, a phone number, or an ID number (NIDA, TIN). Just say what happened.",
-      tag: "Test · not legal advice", more: "Ask more about this…", again: "New Question", law: "Full section", lessLaw: "Hide the section",
+      tag: "Test · not legal advice", more: "Ask another question…", ruleShow: "Read the rule", ruleHide: "Hide the rule", again: "New Question", law: "Full section", lessLaw: "Hide the section",
       says: "says:", check: "Text awaiting review", menu: "Menu", help: "Help",
       mNew: "New Question", mHome: "Home", mAdvocate: "Talk To An Advocate", mLaw: "Law", mLaws: "Laws And Regulations", soon: "Coming soon", mTopics: "Topics",
       mTerms: "Terms And Privacy Policy", mAbout: "About Sheria A.I.",
@@ -202,10 +202,19 @@
     var wrap = el("div", "replies");
     wrap.appendChild(botRow(card));
     // The next step is its own short card under the answer
-    var next = el("div", "bubble card nextcard"), np = el("p", null, r.next_step.text.replace(/:\s*$/, nq ? ":" : "."));
-    if (nq) np.appendChild(el("span", nsw ? "hasw" : null, nq));
-    next.appendChild(np);
-    if (nsw && nq) next.appendChild(transBox(r.next_step.quote_sw, t));
+    // UX-007 (founder, 27 Dec): the sentence names its rule and ends there; "Soma kanuni · <label>" opens the rule's words,
+    // which the UX-006 language button swaps like the quote. No law text sits inside the sentence
+    var nlab = r.next_step.citation && r.next_step.citation.label;
+    var next = el("div", "bubble card nextcard");
+    next.appendChild(el("p", null, r.next_step.text.replace(/:\s*$/, nq && nlab ? " (" + nlab + ")." : ".")));
+    if (nq) {
+      var rule = el("div", "fulltext"); rule.hidden = true;
+      rule.appendChild(el("blockquote", "quote" + (nsw ? " hasw" : ""), nq.trim()));
+      if (nsw) rule.appendChild(transBox(r.next_step.quote_sw, t));
+      var rb = el("button", "readsw tap", t.ruleShow + (nlab ? " · " + nlab : "")); rb.type = "button"; rb.setAttribute("aria-expanded", "false");
+      rb.addEventListener("click", function () { rule.hidden = !rule.hidden; rb.textContent = (rule.hidden ? t.ruleShow : t.ruleHide) + (nlab ? " · " + nlab : ""); rb.setAttribute("aria-expanded", String(!rule.hidden)); });
+      next.appendChild(rb); next.appendChild(rule);
+    }
     wrap.appendChild(botRow(next));
     if (swBtn) swBtn.addEventListener("click", function () {
       var on = wrap.classList.toggle("showsw"); swBtn.querySelector(".swlbl").textContent = on ? t.hideSw : t.readSw; swBtn.setAttribute("aria-expanded", String(on));
@@ -229,6 +238,7 @@
     var r;
     try { r = S.shape(E.run(q), "template", false); } catch (e) { r = { kind: "referral", lang: lang, message: t.failed, next_step: null }; }
     var row = r.kind === "answer" && r.answer ? answerCard(r) : referralCard(r);
+    // UX-008 (founder, 27 Dec, temporary): "Uliza swali jingine…" until follow-up questions are linked (R-4); then back to "Uliza zaidi kuhusu hili…"
     answered = r.kind === "answer"; $("chat-ask").placeholder = answered ? t.more : t.inputPh;
     $("msgs").appendChild(row);
     // Show the start of the reply, not its end: the person reads it from the top
