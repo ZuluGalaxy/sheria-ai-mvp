@@ -16,14 +16,14 @@
       introTitle: "Karibu Sheria A.I.", introBody: ["Majibu yanatoka kwenye sheria rasmi. Si ushauri wa kisheria."], start: "Anza",
       termsTitle: "Masharti na sera ya faragha",
       termsBody: ["Hili ni toleo la majaribio. Majibu yake ni taarifa, si ushauri wa kisheria, na hayajakaguliwa na wakili. Kwa jambo lako mwenyewe, ongea na wakili.",
-        "Kila jibu linanukuu maandishi rasmi ya sheria na kifungu chake. Maandishi rasmi ya sheria nyingi ni ya Kiingereza; tafsiri ya Kiswahili, ikionyeshwa, si rasmi.",
+        "Kila jibu linanukuu maandishi rasmi ya sheria na kifungu chake. Maandishi rasmi ya sheria nyingi ni ya Kiingereza; tafsiri ya Kiswahili, ikionyeshwa, ni tafsiri ya kifungu hicho hicho.",
         "Usiandike jina lako wala la mtu mwingine, namba ya simu, wala namba ya kitambulisho (NIDA, TIN).",
         "Unachoandika kinabaki kwenye simu yako: hakitumwi popote wala hakihifadhiwi."],
       aboutTitle: "Kuhusu Sheria A.I.",
       aboutBody: ["Sheria A.I. ni msaidizi wa kisheria wa Kiswahili kwa Tanzania. Hujibu kwa kunukuu kifungu halisi cha sheria, au husema wazi isipoweza kujibu, na kukupa hatua inayofuata."],
       soonTitle: "Sheria Na Kanuni", soonBody: ["Inakuja hivi karibuni: kusoma sheria, kanuni na matangazo kwa jina na kifungu."],
       notSure: "Sina uhakika wa kutosha kujibu hili, kwa hiyo sitabahatisha.",
-      showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)", trans: "Tafsiri isiyo rasmi · Unofficial translation", transOfficial: "Tafsiri rasmi ya Kiswahili · Official Kiswahili version", transPending: "haijakaguliwa na wakili", officialEn: "Maandishi rasmi (Kiingereza):",
+      showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)", trans: "Tafsiri ya Kiswahili ya kifungu hiki · Kiswahili translation of this section", transOfficial: "Tafsiri rasmi ya Kiswahili ya kifungu hiki · Official Kiswahili translation of this section", officialEn: "Maandishi rasmi (Kiingereza):",
       amended: "Imerekebishwa", draft: "Maelezo rahisi ni rasimu: yanasubiri ukaguzi wa wakili.", empty: "Andika swali lako kwanza.", tooLong: "Swali ni refu mno: tumia herufi zisizozidi 2,000.",
       sheetBody: "Huduma ya kuongea na wakili haijaanza katika toleo hili la majaribio. Kwa sasa, wasiliana na wakili au msaidizi wa kisheria (paralegal) wa eneo lako.",
       close: "Sawa", failed: "Imeshindikana kupakia sheria. Funga ukurasa kisha ujaribu tena.",
@@ -41,14 +41,14 @@
       introTitle: "Welcome to Sheria A.I.", introBody: ["Answers come from the official law. This is not legal advice."], start: "Start",
       termsTitle: "Terms and privacy policy",
       termsBody: ["This is a test version. Its answers are information, not legal advice, and have not been checked by an advocate. For your own matter, talk to an advocate.",
-        "Every answer quotes the official text of the law and its section. The official text of most laws is in English; a Kiswahili translation, where shown, is not official.",
+        "Every answer quotes the official text of the law and its section. The official text of most laws is in English; a Kiswahili translation, where shown, is a translation of that same section.",
         "Do not type your name or anyone else's, a phone number, or an ID number (NIDA, TIN).",
         "What you type stays on your phone: it is not sent anywhere or stored."],
       aboutTitle: "About Sheria A.I.",
       aboutBody: ["Sheria A.I. is a Kiswahili-first legal assistant for Tanzania. It answers by quoting the exact section of the law, or says plainly when it cannot answer, and gives you a next step."],
       soonTitle: "Laws And Regulations", soonBody: ["Coming soon: read laws, regulations and notices by title and section."],
       notSure: "I’m not sure enough to answer this, so I won’t guess.",
-      showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law", trans: "Unofficial Kiswahili translation", transOfficial: "Official Kiswahili version", transPending: "not yet checked by an advocate", officialEn: "Official text:",
+      showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law", trans: "Kiswahili translation of this section", transOfficial: "Official Kiswahili translation of this section", officialEn: "Official text:",
       amended: "Amended", draft: "The plain explanation is a draft, awaiting an advocate's review.", empty: "Please type your question first.", tooLong: "The question is too long: use at most 2,000 characters.",
       sheetBody: "Talking to an advocate is not available in this test version yet. For now, contact an advocate or a paralegal near you.",
       close: "OK", failed: "The laws could not be loaded. Close the page and try again.",
@@ -144,9 +144,9 @@
   var OCR = /^(Maandishi ya OCR|OCR text)/;
   function transBox(x, t) {
     var b = el("div", "trans");
-    // An official Kiswahili version (GN 711/2020 for Cap. 407) is labelled as official; a rendering as unofficial
+    // An official Kiswahili version (GN 711/2020 for Cap. 407) is labelled "Tafsiri rasmi"; our own rendering simply as a translation of this section (founder, 27 Dec: no "unofficial" or review wording on screen)
     b.appendChild(el("p", "transtag", x.status === "official_translation" ? t.transOfficial + (x.source ? " · " + x.source : "")
-      : t.trans + (x.review !== "advocate_ok" ? " · " + t.transPending : "")));
+      : t.trans));
     b.appendChild(el("p", "transtext", x.text));
     return b;
   }
@@ -159,7 +159,7 @@
     var notes = (a.badges || []).filter(function (b) { return OCR.test(b); }), shown = (a.badges || []).filter(function (b) { return !OCR.test(b); });
     if (notes.length) card.appendChild(el("p", "marker", "⚠ " + t.check));
     // UX-006 (founder, 27 Dec): the official text of the law is always in view, as the MVP always did; on a Kiswahili screen,
-    // "Soma kwa Kiswahili" shows the labelled unofficial rendering of the quote, the full section and the next step's rule
+    // "Soma kwa Kiswahili" shows the labelled Kiswahili translation of the quote, the full section and the next step's rule
     var sw = r.lang === "sw" ? a.quote_sw : null;
     card.appendChild(el("blockquote", "quote", a.quote));
     var swBtn = null;
