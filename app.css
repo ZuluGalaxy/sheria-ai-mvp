@@ -128,4 +128,6 @@ button { cursor: pointer; }
 /* UX-006 (founder, 27 Dec): one version at a time; "Soma kwa Kiswahili" swaps the English for the Kiswahili, and back */
 .replies:not(.showsw) .trans { display: none; }
 .replies.showsw .hasw { display: none; }
-.readsw { align-self: flex-start; border: 0; background: transparent; color: var(--green2); min-height: 44px; padding: 0 2px; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+/* UX-002 A3 (founder, 27 Dec): the language button is a small centred pill, not a link */
+.readsw { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--green2); border-radius: 999px; background: #fff; color: var(--green2); font-size: 12px; font-weight: 700; letter-spacing: .02em; cursor: pointer; }
+.readsw svg { flex: none; }

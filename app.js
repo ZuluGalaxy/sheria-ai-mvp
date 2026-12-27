@@ -168,7 +168,8 @@
     // Issue #67: the button is offered when any part (the quote, the full section or the next step's rule) has Kiswahili
     var nsw0 = r.lang === "sw" && r.next_step.quote_sw && r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim();
     if (sw || (r.lang === "sw" && a.full_text_sw && a.full_text && a.full_text !== a.quote) || nsw0) {
-      swBtn = el("button", "readsw tap", t.readSw); swBtn.type = "button"; swBtn.setAttribute("aria-expanded", "false");
+      swBtn = el("button", "readsw tap"); swBtn.type = "button"; swBtn.appendChild(svg("M7 7h11l-3-3M17 17H6l3 3", 14)); swBtn.appendChild(el("span", "swlbl", t.readSw)); // UX-002 A3: small centred pill (founder, 27 Dec)
+      swBtn.setAttribute("aria-expanded", "false");
       card.appendChild(swBtn);
     }
     // Amendment warnings stay in view: they change what the law says
@@ -207,7 +208,7 @@
     if (nsw && nq) next.appendChild(transBox(r.next_step.quote_sw, t));
     wrap.appendChild(botRow(next));
     if (swBtn) swBtn.addEventListener("click", function () {
-      var on = wrap.classList.toggle("showsw"); swBtn.textContent = on ? t.hideSw : t.readSw; swBtn.setAttribute("aria-expanded", String(on));
+      var on = wrap.classList.toggle("showsw"); swBtn.querySelector(".swlbl").textContent = on ? t.hideSw : t.readSw; swBtn.setAttribute("aria-expanded", String(on));
     });
     return wrap;
   }
