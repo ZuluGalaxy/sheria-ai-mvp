@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 9d05f0d). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 3c860a9). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
