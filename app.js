@@ -164,8 +164,10 @@
     var sw = r.lang === "sw" ? a.quote_sw : null;
     card.appendChild(el("blockquote", "quote" + (sw ? " hasw" : ""), a.quote));
     var swBtn = null;
-    if (sw) {
-      card.appendChild(transBox(sw, t));
+    if (sw) card.appendChild(transBox(sw, t));
+    // Issue #67: the button is offered when any part (the quote, the full section or the next step's rule) has Kiswahili
+    var nsw0 = r.lang === "sw" && r.next_step.quote_sw && r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim();
+    if (sw || (r.lang === "sw" && a.full_text_sw && a.full_text && a.full_text !== a.quote) || nsw0) {
       swBtn = el("button", "readsw tap", t.readSw); swBtn.type = "button"; swBtn.setAttribute("aria-expanded", "false");
       card.appendChild(swBtn);
     }
