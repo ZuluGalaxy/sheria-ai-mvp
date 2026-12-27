@@ -10,7 +10,7 @@
       privacy: "Usiandike majina wala namba.",
       privacyFull: "Usiandike jina lako wala la mtu mwingine, namba ya simu, wala namba ya kitambulisho (NIDA, TIN). Eleza tu kilichotokea.",
       tag: "Majaribio · si ushauri wa kisheria", more: "Uliza zaidi kuhusu hili…", again: "Swali Jipya", law: "Kifungu chote", lessLaw: "Ficha kifungu",
-      says: "inasema:", check: "Maandishi yanasubiri ukaguzi", menu: "Menyu", help: "Msaada",
+      says: "inasema:", readSw: "Soma kwa Kiswahili", hideSw: "Ficha tafsiri", check: "Maandishi yanasubiri ukaguzi", menu: "Menyu", help: "Msaada",
       mNew: "Swali Jipya", mHome: "Nyumbani", mAdvocate: "Ongea Na Wakili", mLaw: "Sheria", mLaws: "Sheria Na Kanuni", soon: "Inakuja", mTopics: "Mada",
       mTerms: "Masharti Na Sera Ya Faragha", mAbout: "Kuhusu Sheria A.I.",
       introTitle: "Karibu Sheria A.I.", introBody: ["Majibu yanatoka kwenye sheria rasmi. Si ushauri wa kisheria."], start: "Anza",
@@ -156,26 +156,30 @@
     // Check notes about the source (OCR) sit behind "Kifungu chote", with a short marker here; other badges stay in view
     var notes = (a.badges || []).filter(function (b) { return OCR.test(b); }), shown = (a.badges || []).filter(function (b) { return !OCR.test(b); });
     if (notes.length) card.appendChild(el("p", "marker", "⚠ " + t.check));
-    // Kiswahili screen: the unofficial rendering first, labelled, then the official English, which stays the text cited
+    // UX-006 (founder, 27 Dec): the official text of the law is always in view, as the MVP always did; on a Kiswahili screen,
+    // "Soma kwa Kiswahili" shows the labelled unofficial rendering of the quote, the full section and the next step's rule
     var sw = r.lang === "sw" ? a.quote_sw : null;
-    if (sw) { card.appendChild(transBox(sw, t)); card.appendChild(el("p", "oflabel", t.officialEn)); }
     card.appendChild(el("blockquote", "quote", a.quote));
+    var swBtn = null;
+    if (sw) {
+      card.appendChild(transBox(sw, t));
+      swBtn = el("button", "readsw tap", t.readSw); swBtn.type = "button"; swBtn.setAttribute("aria-expanded", "false");
+      card.appendChild(swBtn);
+    }
     // Amendment warnings stay in view: they change what the law says
     (r.amendments || []).forEach(function (m) { card.appendChild(el("p", "amend", t.amended + ": " + String(m.warning || m.label).replace(/^(Onyo|Warning):\s*/i, ""))); });
     shown.forEach(function (b) { card.appendChild(el("p", "badge", b)); });
     var nsw = r.lang === "sw" && r.next_step.quote_sw ? r.next_step.quote_sw.text : "";
-    var nq = r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim() ? " " + (nsw || r.next_step.quote) : "";
-    var fsw = r.lang === "sw" ? a.full_text_sw : null, nen = nsw && nq ? r.next_step.quote : "";
+    var nq = r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim() ? " " + r.next_step.quote : "";
+    var fsw = r.lang === "sw" ? a.full_text_sw : null;
     var hasFull = a.full_text && a.full_text !== a.quote, draft = a.plain && a.plain.text;
     var full = null;
-    if (hasFull || nen || notes.length || draft || primary) {
+    if (hasFull || notes.length || draft || primary) {
       full = el("div", "fulltext"); full.hidden = true; full.setAttribute("aria-label", t.official);
       if (hasFull) {
-        if (fsw) { full.appendChild(transBox(fsw, t)); full.appendChild(el("p", "oflabel", t.officialEn)); }
         full.appendChild(el("blockquote", "quote", a.full_text));
+        if (fsw) full.appendChild(transBox(fsw, t));
       }
-      // The next step's rule in the official English, when the step below shows it in Kiswahili
-      if (nen) { full.appendChild(el("p", "oflabel", (r.next_step.citation ? r.next_step.citation.label + " · " : "") + t.officialEn)); full.appendChild(el("blockquote", "quote", nen)); }
       notes.forEach(function (b) { full.appendChild(el("p", "badge", b)); });
       if (draft) full.appendChild(el("p", "status", a.plain.source === "explainer" ? t.draft : a.plain.status));
       if (primary && primary.law_title_en) full.appendChild(el("p", "status", primary.label + " · " + primary.law_title_en + (primary.version ? " · " + primary.version : "")));
@@ -193,7 +197,11 @@
     wrap.appendChild(botRow(card));
     // The next step is its own short card under the answer
     var next = el("div", "bubble card nextcard"); next.appendChild(el("p", null, r.next_step.text.replace(/:\s*$/, nq ? ":" : ".") + nq));
+    if (nsw && nq) next.appendChild(transBox(r.next_step.quote_sw, t));
     wrap.appendChild(botRow(next));
+    if (swBtn) swBtn.addEventListener("click", function () {
+      var on = wrap.classList.toggle("showsw"); swBtn.textContent = on ? t.hideSw : t.readSw; swBtn.setAttribute("aria-expanded", String(on));
+    });
     return wrap;
   }
   function referralCard(r) {

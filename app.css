@@ -125,3 +125,6 @@ button { cursor: pointer; }
 .transtext { margin: 0; font-size: 15px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .oflabel { margin: 10px 0 4px; font-size: 12px; line-height: 1.4; color: var(--muted2); }
 .fulltext { display: flex; flex-direction: column; gap: 6px; }
+/* UX-006: Kiswahili renderings appear only after "Soma kwa Kiswahili" */
+.replies:not(.showsw) .trans { display: none; }
+.readsw { align-self: flex-start; border: 0; background: transparent; color: var(--green2); min-height: 44px; padding: 0 2px; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
