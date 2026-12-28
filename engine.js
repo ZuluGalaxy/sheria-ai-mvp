@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit a7389bb). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 86592a1). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -130,8 +130,13 @@
     // Run 44: the Persons with Disabilities Act (Cap. 183). Disability words, only alone, and beside labour (see detectTopics). A disability
     // caused by work, or a pension for it, stays with the Workers Compensation and NSSF Acts
     disability: ["ulemavu", "mlemavu", "walemavu", "disability", "disabilities", "disabled", "kiziwi", "viziwi", "kipofu", "vipofu", "asiyeona", "wasioona", "albino", "ualbino", "wheelchair"],
+    // Run 45: the Occupational Health and Safety Act (Cap. 297). Safety words only ("kiwanda", a factory, alone does not count). Counts
+    // beside labour: "I was dismissed for complaining about safety" is searched in both laws
+    safety: ["osha", "usalama kazini", "usalama wa kazi", "usalama mahali pa kazi", "usalama wa wafanyakazi", "afya na usalama", "usalama na afya", "vifaa vya kinga", "vifaa vya kujikinga", "vifaa vya usalama",
+      "kazi ya hatari", "kazi za hatari", "mazingira hatarishi", "kusajili kiwanda", "usajili wa kiwanda", "huduma ya kwanza kazini", "maji ya kunywa kazini", "choo kazini", "vyoo kazini",
+      "workplace safety", "safety at work", "health and safety", "occupational health", "occupational safety", "protective equipment", "protective gear", "safety equipment", "safety gear", "unsafe work", "dangerous work"],
     // Advocates Act and Personal Data Protection Act
-    platform: ["wakili", "mawakili", "uwakili", "taarifa binafsi", "taarifa zangu", "advocate", "lawyer", "personal data", "data protection"]
+    platform: ["wakili", "mawakili", "uwakili", "taarifa binafsi", "taarifa nyeti", "taarifa zangu", "advocate", "lawyer", "personal data", "data protection"]
   };
   const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company", "goods", "microfinance", "cooperative", "banking", "child", "disability"]);
   // Kiswahili verb stems carry subject and tense prefixes ("nimefukuzwa", "ameniachisha"), so they match inside a word
@@ -202,7 +207,8 @@
     function expand(q) {
       const s = norm(q), hits = [];
       // an exact phrase first; otherwise the same words in another form ("wamenifukuza" for "kufukuzwa")
-      const words = s.match(/[\p{L}']+/gu) || [];
+      // (Run 45: "kuchakatwa", to be processed, is not a form of "kata", to cut or deduct)
+      const words = (s.match(/[\p{L}']+/gu) || []).filter(w => !/chakat/.test(w));
       GLOSSARY.forEach(g => { const m = g.sw.find(w => s.includes(w)) || (SETTINGS.swForms ? g.sw.find(w => swPhraseIn(w, words)) : null);
         if (m) hits.push({ sw: m, en: g.en }); });
       SYNONYMS.forEach(g => { const m = g.en_user.find(w => s.includes(w)); if (m) hits.push({ sw: m, en: g.en }); });
