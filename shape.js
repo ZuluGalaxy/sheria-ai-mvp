@@ -7,8 +7,18 @@
   else root.SheriaShape = factory();
 }(typeof self !== "undefined" ? self : this, function () {
   const API_VERSION = "1.0";
-  function makeShaper(registry, renderings) {
-    const REG = new Map(registry.map(r => [r.law_id, r])), SW = renderings || {};
+  function makeShaper(registry, renderings, guides) {
+    const REG = new Map(registry.map(r => [r.law_id, r])), SW = renderings || {}, GUIDES = guides || {};
+    // The plain meaning and steps for a cited section (routes/guides.json, only those passed by eval/check_guides.js): display-only.
+    // A guide for one subsection is given only when that subsection is the one quoted
+    function guide(rec, quote) {
+      const m = /^\((\w+)\)/.exec(String(quote || "").trim()), sub = m ? m[1] : "1";
+      const g = (GUIDES[rec.law_id + "|" + rec.section_ref] || []).find(x => !x.for.subs || x.for.subs.includes(sub));
+      if (!g) return null;
+      const basis = p => p.basis.map(k => { const [l, r] = k.split("|"); return { law_id: l, section_ref: r, label: label(l, r) }; });
+      const part = p => ({ text_sw: p.sw, text_en: p.en, basis: basis(p) });
+      return { id: g.id, meaning: part(g.meaning), steps: g.steps.map(part), review: g.review, awaiting_advocate: !!g.advocate_check && g.review !== "advocate_ok" };
+    }
     // One lettered paragraph, "(b) …": its Kiswahili line, only when that letter starts one line in each language and the lines break alike
     function paragraph(e, en) {
       const m = /^(\([a-z]+\)) [^\n]+$/.exec(en); if (!m) return null;
@@ -56,7 +66,7 @@
         const plain = c.ai ? { text: c.ai.text, source: "ai", status: "model wording, checked by code; not reviewed by an advocate" }
           : c.explainer ? { text: c.explainer.text, source: "explainer", status: c.explainer.status } : null;
         out.answer = { lead: c.lead, quote: c.quote, full_text: c.full, plain, badges: c.badges || [],
-          quote_sw: rendering(c.primary, c.quote), full_text_sw: rendering(c.primary, c.full) };
+          quote_sw: rendering(c.primary, c.quote), full_text_sw: rendering(c.primary, c.full), guide: guide(c.primary, c.quote) };
         out.citations.push(citation(c.primary, "primary"));
         (c.amendments || []).forEach(a => {
           out.citations.push(citation(a.rec, "amendment"));
