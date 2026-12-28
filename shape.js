@@ -16,7 +16,7 @@
       const g = (GUIDES[rec.law_id + "|" + rec.section_ref] || []).find(x => !x.for.subs || x.for.subs.includes(sub));
       if (!g) return null;
       const basis = p => p.basis.map(k => { const [l, r] = k.split("|"); return { law_id: l, section_ref: r, label: label(l, r) }; });
-      const part = p => ({ text_sw: p.sw, text_en: p.en, basis: basis(p) });
+      const part = p => ({ text_sw: p.sw, text_en: p.en, basis: basis(p), advice: !!p.advice });
       return { id: g.id, meaning: part(g.meaning), steps: g.steps.map(part), review: g.review, awaiting_advocate: !!g.advocate_check && g.review !== "advocate_ok" };
     }
     // One lettered paragraph, "(b) …": its Kiswahili line, only when that letter starts one line in each language and the lines break alike
@@ -44,6 +44,8 @@
       const gn = /^tz-gn-(\d{4})-(\d+)$/.exec(lawId), act = /^tz-act-(\d{4})-(\d+)$/.exec(lawId);
       const law = reg.cap ? `Cap. ${reg.cap}` : gn ? `GN ${gn[2]}/${gn[1]}` : act ? `Act ${act[2]}/${act[1]}` : lawId;
       const order = /^O\.([IVXLC]+)-r\.(\w+)$/.exec(ref), sch = /^Sch(?:-(\w+))?(?:-(\w+))?$/.exec(ref);
+      const part = /^Sch-P([IVX]+)-(\w+)$/.exec(ref); // Cap. 89: one Schedule in Parts
+      if (part) return `${law}, Schedule, Part ${part[1]} item ${part[2]}`;
       if (order) return `${law}, O.${order[1]} r.${order[2]}`;
       if (sch) return `${law}, Schedule${sch[1] ? " " + sch[1] : ""}${sch[2] ? " para. " + sch[2] : ""}`;
       return `${law} ${gn ? "r." : "s."}${ref}`;
@@ -71,7 +73,7 @@
         (c.amendments || []).forEach(a => {
           out.citations.push(citation(a.rec, "amendment"));
           out.amendments.push({ law_id: a.rec.law_id, section_ref: a.rec.section_ref, label: label(a.rec.law_id, a.rec.section_ref),
-            what: a.what || "", mapping: a.mapping || "", warning: a.warning });
+            what: a.what || "", mapping: a.mapping || "", warning: a.warning, quote: a.rec.text, quote_sw: rendering(a.rec, a.rec.text) });
         });
         const n = c.next || {};
         if (n.rec) out.citations.push(citation(n.rec, "next_step", { quote: n.quote || "" }));

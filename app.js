@@ -175,13 +175,19 @@
     if (sw) card.appendChild(transBox(sw, t));
     // Issue #67: the button is offered when any part (the quote, the full section or the next step's rule) has Kiswahili
     var nsw0 = r.lang === "sw" && r.next_step.quote_sw && r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim();
-    if (sw || (r.lang === "sw" && a.full_text_sw && a.full_text && a.full_text !== a.quote) || nsw0) {
+    if (sw || (r.lang === "sw" && a.full_text_sw && a.full_text && a.full_text !== a.quote) || nsw0 || (r.lang === "sw" && (r.amendments || []).some(function (m) { return m.quote_sw; }))) {
       swBtn = el("button", "readsw tap"); swBtn.type = "button"; swBtn.appendChild(svg("M7 7h11l-3-3M17 17H6l3 3", 14)); swBtn.appendChild(el("span", "swlbl", t.readSw)); // UX-002 A3: small centred pill (founder, 27 Dec)
       swBtn.setAttribute("aria-expanded", "false");
       card.appendChild(swBtn);
     }
     // Amendment warnings stay in view: they change what the law says
-    (r.amendments || []).forEach(function (m) { card.appendChild(el("p", "amend", t.amended + ": " + String(m.warning || m.label).replace(/^(Onyo|Warning):\s*/i, ""))); });
+    (r.amendments || []).forEach(function (m) { card.appendChild(el("p", "amend", t.amended + ": " + String(m.warning || m.label).replace(/^(Onyo|Warning):\s*/i, "")));
+      // The amending law's own words stand beside the older text, never folded away: s.41 alone still says "not less than twelve months" (28 Dec)
+      if (m.quote) {
+        var q = el("div", "amendlaw"), qsw = r.lang === "sw" ? m.quote_sw : null; q.appendChild(el("p", "amendref", m.label));
+        q.appendChild(el("blockquote", "quote" + (qsw ? " hasw" : ""), m.quote)); if (qsw) q.appendChild(transBox(qsw, t));
+        card.appendChild(q);
+      } });
     shown.forEach(function (b) { card.appendChild(el("p", "badge", b)); });
     var nsw = r.lang === "sw" && r.next_step.quote_sw ? r.next_step.quote_sw.text : "";
     var nq = r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim() ? " " + r.next_step.quote : "";

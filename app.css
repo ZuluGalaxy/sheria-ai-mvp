@@ -83,6 +83,8 @@ button { cursor: pointer; }
 .cite { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; background: var(--cite-bg); color: var(--cite-ink); font-size: 13px; font-weight: 600; line-height: 1.35; }
 .badge, .status { font-size: 12px; line-height: 1.4; color: var(--muted2); }
 .amend { font-size: 13px; line-height: 1.45; color: var(--warm-ink); background: var(--warm); border: 1px solid var(--warm-line); border-radius: 10px; padding: 8px 10px; }
+.amendlaw { display: flex; flex-direction: column; gap: 6px; }
+.card .amendref { font-size: 13px; font-weight: 700; color: var(--ink); }
 .next { border-top: 1px solid var(--line); padding-top: 10px; font-size: 15px; line-height: 1.5; }
 .next strong { color: var(--green2); }
 .btns { display: flex; gap: 8px; }
