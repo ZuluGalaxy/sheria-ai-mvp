@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit eb9703d). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit ddac9b6). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -95,6 +95,11 @@
     // Run 32: the Banking and Financial Institutions Act (Cap. 342). Bank words only, and only alone: "the bank froze my account" is
     // searched in banking, contract and debt law together; a land question that mentions a bank mortgage stays land
     banking: ["benki", "bank", "banking", "taasisi ya fedha", "taasisi za fedha", "financial institution", "deposit insurance", "bima ya amana"],
+    // Run 37: the National Social Security Fund Act (Cap. 50). Counts beside other subjects: "my employer does not pay my NSSF" is searched
+    // in labour and social security law together
+    social: ["nssf", "mafao", "pensheni", "pension", "hifadhi ya jamii", "social security", "provident fund"],
+    // The fund of public servants (Cap. 371) is known but not loaded: its members are referred, never answered from the NSSF Act
+    public_fund: ["psssf", "pspf", "lapf"],
     // Law of Contract Act; counts only when no other subject is named ("mkataba wa ajira" stays labour, "mkataba wa pango" land)
     contract: ["mkataba", "mikataba", "makubaliano", "kamari", "wakala", "mdhamini", "udhamini", "contract", "agreement", "wager", "bailment",
       "bailee", "pledge", "guarantee", "surety", "indemnity",
@@ -130,6 +135,7 @@
     let hit = Object.keys(T).filter(t => T[t].some(w => w.includes(" ") ? s.includes(w) : wordHit(words, w)));
     // Run 26: a company's business ("kampuni ... biashara") is company law, not the business subject that has no law
     if (hit.includes("company")) hit = hit.filter(t => t !== "business");
+    if (hit.includes("public_fund")) return ["public_fund"];
     // Run 32: a question about a bank is mostly about a loan, a mortgage or a debt, so banking is always searched together with contract
     // and debt law (which includes the Land Act's mortgage Part). Alone, "can the bank sell my mortgaged house" reached only Cap. 342
     if (hit.includes("banking")) hit = [...new Set([...hit, "contract", "debt"])];
