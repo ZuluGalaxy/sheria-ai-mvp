@@ -77,7 +77,7 @@
       if (trace) out.trace = { stages: t.stages, retrieved: (t.retrieved || []).map(([l, r, s, score]) => ({ law_id: l, section_ref: r, text_status: s, score })), problems: t.problems || [] };
       return out;
     }
-    return { API_VERSION, KIND, label, citation, shape };
+    return { API_VERSION, KIND, label, citation, rendering, shape };
   }
   return { API_VERSION, makeShaper };
 }));
