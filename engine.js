@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 368a4e5). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit a7389bb). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -100,7 +100,7 @@
     social: ["nssf", "mafao", "pensheni", "pension", "hifadhi ya jamii", "social security", "provident fund"],
     // Run 39: the Workers Compensation Act (Cap. 263). Named outright here; an accident or injury word (HURT) also counts, but only in a
     // question that speaks of work, so a road accident alone is not sent to it. Counts beside labour
-    injury: ["wcf", "mfuko wa fidia", "fidia kwa wafanyakazi", "umia kazini", "umia nikiwa kazini", "ajali kazini", "ajali ya kazi", "ajali za kazi", "ugonjwa wa kazi",
+    injury: ["wcf", "ulemavu kazini", "ulemavu wa kudumu", "disabled at work", "mfuko wa fidia", "fidia kwa wafanyakazi", "umia kazini", "umia nikiwa kazini", "ajali kazini", "ajali ya kazi", "ajali za kazi", "ugonjwa wa kazi",
       "magonjwa ya kazi", "ugonjwa unaotokana na kazi", "fia kazini", "fariki kazini", "kufa kazini", "workers compensation", "workers' compensation", "injured at work",
       "hurt at work", "accident at work", "work accident", "work injury", "occupational disease", "occupational injury", "died at work", "killed at work"],
     // The fund of public servants (Cap. 371) is known but not loaded: its members are referred, never answered from the NSSF Act
@@ -127,10 +127,13 @@
     child: ["malezi", "akae na mtoto", "akae na watoto", "kukaa na mtoto", "kukaa na watoto", "kuishi na mtoto", "kuishi na watoto", "kulea mtoto", "kulea watoto", "kumlea mtoto", "kuwalea watoto", "kuasili", "haki za mtoto", "haki za watoto", "haki ya mtoto", "sheria ya mtoto", "baba wa mtoto",
       "mimba na", "ustawi wa jamii", "ustawi wa mtoto", "kumwona mtoto", "kumuona mtoto", "kuwaona watoto", "mchukua mtoto", "wachukua watoto", "child support", "child maintenance", "maintenance of the child", "maintain my child", "maintain the child",
       "custody of", "child custody", "adopt", "foster", "rights of the child", "child rights", "children's rights", "law of the child", "social welfare officer", "father of my child", "see my child"],
+    // Run 44: the Persons with Disabilities Act (Cap. 183). Disability words, only alone, and beside labour (see detectTopics). A disability
+    // caused by work, or a pension for it, stays with the Workers Compensation and NSSF Acts
+    disability: ["ulemavu", "mlemavu", "walemavu", "disability", "disabilities", "disabled", "kiziwi", "viziwi", "kipofu", "vipofu", "asiyeona", "wasioona", "albino", "ualbino", "wheelchair"],
     // Advocates Act and Personal Data Protection Act
     platform: ["wakili", "mawakili", "uwakili", "taarifa binafsi", "taarifa zangu", "advocate", "lawyer", "personal data", "data protection"]
   };
-  const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company", "goods", "microfinance", "cooperative", "banking", "child"]);
+  const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company", "goods", "microfinance", "cooperative", "banking", "child", "disability"]);
   // Kiswahili verb stems carry subject and tense prefixes ("nimefukuzwa", "ameniachisha"), so they match inside a word
   // Run 20: debt stems too ("nilikopa", "mkopo", "madeni", "nilidhamini")
   const INFIX = new Set(["bakwa", "fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
@@ -165,7 +168,9 @@
     // Run 32: a question about a bank is mostly about a loan, a mortgage or a debt, so banking is always searched together with contract
     // and debt law (which includes the Land Act's mortgage Part). Alone, "can the bank sell my mortgaged house" reached only Cap. 342
     if (hit.includes("banking")) hit = [...new Set([...hit, "contract", "debt"])];
-    return hit.some(t => !ONLY_ALONE.has(t)) ? hit.filter(t => !ONLY_ALONE.has(t)) : hit;
+    // Run 44: work and disability together are searched in both laws, unless the question is about an injury or a pension
+    const both = hit.includes("disability") && hit.includes("labour") && !hurt && !hit.includes("injury") && !hit.includes("social");
+    return hit.some(t => !ONLY_ALONE.has(t)) ? hit.filter(t => !ONLY_ALONE.has(t) || (both && t === "disability")) : hit;
   }
   const TERMINATION = ["fukuz", "achishw", "achish", "sitish", "terminat", "dismiss", "fired", "unfair"];
   const isTermination = q => { const words = norm(q).match(/[\p{L}]+/gu) || []; return TERMINATION.some(w => wordHit(words, w)); };
