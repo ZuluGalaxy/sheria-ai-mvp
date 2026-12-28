@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit edf7682). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 368a4e5). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -121,15 +121,22 @@
     // question on a mortgaged matrimonial home to the Marriage Act instead of the Land Act and lost a passing held-out case (rule 6).
     // Only alone, so a land or estate question that mentions divorce stays land or probate. A question naming the Act reaches it
     family: ["talaka", "divorce"],
+    // Run 43: the Law of the Child Act (Cap. 13). Maintenance, custody, parentage, adoption and child-rights words, never "mtoto" or "child"
+    // by itself: heirs, mothers on leave and young workers are asked about with those words. Only alone, so an estate, land or labour
+    // question stays there; with a divorce word it is searched beside the Law of Marriage Act. A child accused of an offence is not named
+    child: ["malezi", "akae na mtoto", "akae na watoto", "kukaa na mtoto", "kukaa na watoto", "kuishi na mtoto", "kuishi na watoto", "kulea mtoto", "kulea watoto", "kumlea mtoto", "kuwalea watoto", "kuasili", "haki za mtoto", "haki za watoto", "haki ya mtoto", "sheria ya mtoto", "baba wa mtoto",
+      "mimba na", "ustawi wa jamii", "ustawi wa mtoto", "kumwona mtoto", "kumuona mtoto", "kuwaona watoto", "mchukua mtoto", "wachukua watoto", "child support", "child maintenance", "maintenance of the child", "maintain my child", "maintain the child",
+      "custody of", "child custody", "adopt", "foster", "rights of the child", "child rights", "children's rights", "law of the child", "social welfare officer", "father of my child", "see my child"],
     // Advocates Act and Personal Data Protection Act
     platform: ["wakili", "mawakili", "uwakili", "taarifa binafsi", "taarifa zangu", "advocate", "lawyer", "personal data", "data protection"]
   };
-  const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company", "goods", "microfinance", "cooperative", "banking"]);
+  const ONLY_ALONE = new Set(["contract", "debt", "procedure", "family", "company", "goods", "microfinance", "cooperative", "banking", "child"]);
   // Kiswahili verb stems carry subject and tense prefixes ("nimefukuzwa", "ameniachisha"), so they match inside a word
   // Run 20: debt stems too ("nilikopa", "mkopo", "madeni", "nilidhamini")
-  const INFIX = new Set(["fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
+  const INFIX = new Set(["bakwa", "fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
     "filis", "jeruhi", "meumia", "kaumia", "liumia", "yeumia", "gongwa"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
   const HURT = ["ajali", "jeraha", "majeraha", "jeruhi", "umejeruhi", "meumia", "kaumia", "liumia", "kuumia", "waumia", "yeumia", "kilema", "gongwa", "injur", "accident"];
+  const CRIME = ["bakwa", "ubakaji", "kubaka", "rape", "raped", "wizi", "aliiba", "ameiba", "polisi", "police", "arrested", "mauaji", "murder", "theft", "kulawiti", "alilawiti"];
   const wordHit = (words, w) => words.some(x => INFIX.has(w) ? x.includes(w) : x.startsWith(w));
   // Run 26: the company subject is a setting (companyGate). Built off because it answered real case R-059 (an evidence question from a
   // company suing a bank) from Cap. 212 s.291 instead of referring it; switched on by the founder on 2026-12-16, accepting that loss
@@ -142,6 +149,9 @@
     // Run 26: a company's business ("kampuni ... biashara") is company law, not the business subject that has no law
     if (hit.includes("company")) hit = hit.filter(t => t !== "business");
     if (hit.includes("public_fund")) return ["public_fund"];
+    // Run 43: "matunzo" (maintenance) is also owed to a wife or husband (Law of Marriage Act), so it is child law only when a child is named
+    if (!hit.includes("child") && words.some(x => x.startsWith("matunzo")))
+      hit.push(...(["mtoto", "watoto", "mwanangu", "mimba"].some(w => wordHit(words, w)) ? ["child"] : ["mume", "mke", "ndoa"].some(w => wordHit(words, w)) && !hit.includes("family") ? ["family"] : []));
     // Run 39: "hurt at work" said outright is a question for the Workers Compensation Act alone, unless it also speaks of dismissal, the
     // CMA, leave or notice. An accident word beside a work word is searched in both laws. An accident with neither (a road accident) is
     // about law not loaded, so it is referred, never answered from the law for workers
@@ -149,6 +159,9 @@
     if (hit.includes("injury")) { if (!isTermination(q) && !["cma", "likizo", "leave", "notisi", "notice"].some(w => wordHit(words, w))) hit = hit.filter(t => t !== "labour"); }
     else if (hurt && hit.includes("labour")) hit.push("injury");
     else if (hurt && !hit.length) return ["accident"];
+    // Run 43: a crime with no other subject named (rape, theft, an arrest) is criminal law, which is not loaded for answers: referred, never
+    // answered from whichever law happens to share a word
+    else if (!hit.length && CRIME.some(w => wordHit(words, w))) return ["crime"];
     // Run 32: a question about a bank is mostly about a loan, a mortgage or a debt, so banking is always searched together with contract
     // and debt law (which includes the Land Act's mortgage Part). Alone, "can the bank sell my mortgaged house" reached only Cap. 342
     if (hit.includes("banking")) hit = [...new Set([...hit, "contract", "debt"])];
