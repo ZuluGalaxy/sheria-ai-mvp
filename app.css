@@ -161,3 +161,30 @@ select.rin { -webkit-appearance: auto; appearance: auto; }
 .rcount { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.45; }
 .anote { font-size: 12px; }
 .route .dark { align-self: stretch; }
+/* UX-010 (founder, 28 Dec): the plain answer first, the law in one closed row, numbered steps, and "CMA" explained on a tap */
+.meaning { font-size: 17px; line-height: 1.45; font-weight: 500; }
+.direct { font-size: 18px; line-height: 1.4; font-weight: 700; }
+.card .draftmark { font-size: 12px; line-height: 1.4; color: var(--muted2); }
+.card > .draftmark { margin-top: -6px; }
+.fold { width: 100%; min-height: 48px; border: 0; background: transparent; color: var(--ink); padding: 0; display: flex; align-items: center; gap: 10px; text-align: left; font-size: 16px; font-weight: 700; }
+.fold .grow { min-width: 0; }
+.fold > svg { flex: none; color: var(--green2); transition: transform .16s; }
+.fold[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.lawrow { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.lawrow b { display: block; margin-top: 6px; font-size: 14px; line-height: 1.4; font-weight: 600; }
+.lawbox, .stepbox { gap: 10px; }
+.mini { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 0 14px; font-size: 14px; font-weight: 500; }
+.mini .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.45; }
+.steps li::marker { font-weight: 700; color: var(--green2); }
+.adv { display: block; font-size: 12px; color: var(--muted2); }
+.nextcard .status, .nextcard .draftmark { font-size: 12px; line-height: 1.4; }
+.steplast { border-top: 1px solid #C9DCD2; padding-top: 10px; }
+.replies .nextcard { flex: 1; }
+.replies .row { align-self: stretch; }
+.lastq { padding-left: 38px; max-width: 96%; }
+.term { border: 0; background: transparent; padding: 10px 3px; margin: -10px -3px; color: var(--green2); font: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.pop.org { margin: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.card .pop.org p { font-size: 14px; line-height: 1.45; }
+.steps .pop.org { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .fold > svg { transition: none; } }

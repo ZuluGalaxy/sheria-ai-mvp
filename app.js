@@ -27,7 +27,8 @@
       amended: "Imerekebishwa", draft: "Maelezo rahisi ni rasimu: yanasubiri ukaguzi wa wakili.", empty: "Andika swali lako kwanza.", tooLong: "Swali ni refu mno: tumia herufi zisizozidi 2,000.",
       sheetBody: "Huduma ya kuongea na wakili haijaanza katika toleo hili la majaribio. Kwa sasa, wasiliana na wakili au msaidizi wa kisheria (paralegal) wa eneo lako.",
       cmaGo: "Hesabu muda wangu wa CMA", cmaTitle: "Muda wa CMA", stepOf: function (n) { return "Hatua " + n + " kati ya 2"; }, count: "Hesabu", pickDate: "Chagua tarehe kwanza.", pastDate: "Chagua tarehe ya leo au iliyopita.",
-      lastDay: "Siku ya mwisho kuwasilisha CMA", lastWas: "Siku ya mwisho ilikuwa", how: "Jinsi ilivyohesabiwa", hideHow: "Ficha hesabu", file: "Jinsi ya kuiwasilisha", hideFile: "Ficha maelezo", secShow: "Soma kifungu", secHide: "Ficha kifungu",
+      lastDay: "Siku ya mwisho kuwasilisha CMA", lastWas: "Siku ya mwisho ilikuwa", nextStep: "Hatua inayofuata", ansFold: "Jibu: ", stepMark: "Rasimu, inasubiri wakili", advice: "Ushauri wa vitendo", basis: "Msingi wa sheria: ", allRule: "Soma kanuni yote", partRule: "Ficha kanuni yote", allSec: "Soma kifungu chote", partSec: "Ficha kifungu chote",
+      how: "Jinsi ilivyohesabiwa", hideHow: "Ficha hesabu", file: "Jinsi ya kuiwasilisha", hideFile: "Ficha maelezo", secShow: "Soma kifungu", secHide: "Ficha kifungu",
       routeOff: "Hatuwezi kukamilisha hatua hii kwa uhakika kutoka kwenye sheria tulizonazo. Ongea na wakili.",
       close: "Sawa", failed: "Imeshindikana kupakia sheria. Funga ukurasa kisha ujaribu tena.",
       version: function (v) { return "Toleo la majaribio · sheria " + v.laws + " · " + v.corpus + " · " + v.built; }
@@ -55,12 +56,22 @@
       amended: "Amended", draft: "The plain explanation is a draft, awaiting an advocate's review.", empty: "Please type your question first.", tooLong: "The question is too long: use at most 2,000 characters.",
       sheetBody: "Talking to an advocate is not available in this test version yet. For now, contact an advocate or a paralegal near you.",
       cmaGo: "Work out my CMA deadline", cmaTitle: "CMA deadline", stepOf: function (n) { return "Step " + n + " of 2"; }, count: "Work it out", pickDate: "Pick a date first.", pastDate: "Pick today's date or an earlier one.",
-      lastDay: "Last day to refer to the CMA", lastWas: "The last day was", how: "How it was counted", hideHow: "Hide the count", file: "How to file it", hideFile: "Hide the details", secShow: "Read the section", secHide: "Hide the section",
+      lastDay: "Last day to refer to the CMA", lastWas: "The last day was", nextStep: "Next step", ansFold: "Answer: ", stepMark: "Draft, awaiting an advocate", advice: "Practical advice", basis: "Based on: ", allRule: "Read the whole rule", partRule: "Hide the whole rule", allSec: "Read the whole section", partSec: "Hide the whole section",
+      how: "How it was counted", hideHow: "Hide the count", file: "How to file it", hideFile: "Hide the details", secShow: "Read the section", secHide: "Hide the section",
       routeOff: "We cannot complete this step reliably from the laws we hold. Please speak to an advocate.",
       close: "OK", failed: "The laws could not be loaded. Close the page and try again.",
       version: function (v) { return "Test version · " + v.laws + " laws · " + v.corpus + " · " + v.built; }
     }
   };
+  // UX-010 A1 (founder, 28 Dec): most people have never heard of the CMA, so its first mention in a card opens a short explanation.
+  // Settled wording (docs/ux/proposals.md, UX-010 revision 2). Name and work: Cap. 300 ss.12 and 14(1). Filing: GN 64/2007 r.8(1).
+  // Address: cma.go.tz/contacts, read 28 Dec 2026: check it again before each publish. To be replaced by the API's own list (R-13)
+  var ORG = { CMA: {
+    sw: ["Tume ya Usuluhishi na Uamuzi (CMA)", "Inasuluhisha migogoro ya kazi, na waamuzi wake huamua baadhi ya migogoro isiyosuluhishwa.", "Anwani: Jengo la PSSSF, Ghorofa ya 6, Barabara ya Makole, Dodoma.",
+      "Unaweza kuwasilisha mgogoro wako katika ofisi ya CMA ya eneo ulipotokea; huhitaji kwenda Dodoma."],
+    en: ["Commission for Mediation and Arbitration (CMA)", "It mediates work disputes, and its arbitrators decide some of those that are not settled.", "Address: PSSSF Building, 6th Floor, Makole Road, Dodoma.",
+      "You can file your dispute at the CMA office for the area where it arose; you don't need to go to Dodoma."]
+  } };
   var ICON = {
     land: "M3 20l5-11 4 6 3-4 6 9zM17 4.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 1 0 0-3z",
     inherit: "M3 11l9-7 9 7v9H3zM12 17s-3-1.8-3-3.6a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.8-3 3.6-3 3.6z",
@@ -139,15 +150,39 @@
 
   // The law and section come from the engine's own lead ("Kwa mujibu wa X, kifungu 34(6), maandishi rasmi yanasema:"),
   // shown as "X, kifungu 34(6), inasema:", with the short label (rule 1) and the English title while the Kiswahili one is a draft
-  function saysLine(a, c, lg, t) {
+  function lawName(a, c, lg, tail) {
     var m = /^(?:Kwa mujibu wa|Under the) (.+), (?:maandishi rasmi yanasema|the official text says):\s*$/.exec(a.lead || "");
-    var text = m ? m[1] + ", " + t.says : a.lead;
+    var text = m ? m[1] + tail : a.lead;
     if (c && lg === "sw" && c.law_title_sw && /^draft/.test(c.law_title_sw_status || "") && c.law_title_en && text.indexOf(c.law_title_sw) === 0)
       text = c.law_title_sw + " (" + c.law_title_en + ")" + text.slice(c.law_title_sw.length);
+    return text;
+  }
+  function citeChip(c) { var chip = el("span", "cite"); chip.appendChild(svg("M6 3h9l4 4v14H6zM14 3v5h5", 14)); chip.appendChild(el("span", null, c.label)); return chip; }
+  function saysLine(a, c, lg, t) {
     var b = el("div", "says");
-    if (c) { var chip = el("span", "cite"); chip.appendChild(svg("M6 3h9l4 4v14H6zM14 3v5h5", 14)); chip.appendChild(el("span", null, c.label)); b.appendChild(chip); }
-    b.appendChild(el("p", null, text));
+    if (c) b.appendChild(citeChip(c));
+    b.appendChild(el("p", null, lawName(a, c, lg, ", " + t.says)));
     return b;
+  }
+  // Puts text in a box; the first "CMA" of a card ("seen" is shared by the card's texts) becomes a word to tap, with its explanation below
+  function explained(box, text, lg, seen) {
+    var i = seen.done ? -1 : text.search(/\bCMA\b/);
+    if (i < 0) { box.appendChild(el("span", null, text)); return null; }
+    seen.done = true;
+    var b = el("button", "term", "CMA"), pop = el("div", "pop org"); b.type = "button"; b.setAttribute("aria-expanded", "false"); pop.hidden = true;
+    ORG.CMA[lg].forEach(function (x, n) { pop.appendChild(el(n ? "p" : "b", null, x)); });
+    b.addEventListener("click", function () { pop.hidden = !pop.hidden; b.setAttribute("aria-expanded", String(!pop.hidden)); });
+    box.appendChild(el("span", null, text.slice(0, i))); box.appendChild(b); box.appendChild(el("span", null, text.slice(i + 3)));
+    return pop;
+  }
+  function para(box, cls, text, lg, seen) { var p = el("p", cls), pop = explained(p, text, lg, seen); box.appendChild(p); if (pop) box.appendChild(pop); }
+  // A full-width row that opens and closes what is under it
+  var DOWN = "M6 9l6 6 6-6";
+  function foldRow(cls, change) {
+    var b = el("button", "fold tap " + cls), x = el("span", "grow"); b.type = "button"; b.appendChild(x); b.appendChild(svg(DOWN, 20));
+    var set = function (on) { b.setAttribute("aria-expanded", String(on)); change(on); };
+    b.addEventListener("click", function () { set(b.getAttribute("aria-expanded") !== "true"); });
+    return { row: b, label: x, set: set };
   }
   var OCR = /^(Maandishi ya OCR|OCR text)/;
   function transBox(x, t) {
@@ -160,33 +195,47 @@
   }
   function answerCard(r) {
     var t = T[r.lang] || T[lang], a = r.answer, card = el("div", "bubble card");
-    if (a.plain && a.plain.text) card.appendChild(el("p", "plain", a.plain.text));
+    // UX-010 (founder, 28 Dec): where a checked plain explanation exists (answer.guide), it comes first and the law is one closed row.
+    // Everywhere else the former format stays: the law's own words in view (A5)
+    var g = a.guide || null, lg = r.lang === "en" ? "en" : "sw", seen = {}, tx = function (p) { return p["text_" + lg] || p.text_en; };
+    if (g) {
+      if (g.direct) para(card, "direct", tx(g.direct), lg, seen);
+      para(card, g.direct ? "plain" : "meaning", tx(g.meaning), lg, seen);
+      if (g.awaiting_advocate) card.appendChild(el("p", "draftmark", t.stepMark));
+    } else if (a.plain && a.plain.text) card.appendChild(el("p", "plain", a.plain.text));
     var primary = r.citations.filter(function (c) { return c.role === "primary"; })[0];
-    card.appendChild(saysLine(a, primary, r.lang, t));
+    var law = card;   // where the law's text goes: straight into the card, or into the closed row
+    if (g) {
+      law = el("div", "fulltext lawbox");
+      var lf = foldRow("lawrow", function (on) { law.hidden = !on; });
+      if (primary) lf.label.appendChild(citeChip(primary)); lf.label.appendChild(el("b", null, lawName(a, primary, r.lang, "")));
+      card.appendChild(lf.row); card.appendChild(law); lf.set(false);
+    } else card.appendChild(saysLine(a, primary, r.lang, t));
     // Check notes about the source (OCR) sit behind "Kifungu chote", with a short marker here; other badges stay in view
     var notes = (a.badges || []).filter(function (b) { return OCR.test(b); }), shown = (a.badges || []).filter(function (b) { return !OCR.test(b); });
-    if (notes.length) card.appendChild(el("p", "marker", "⚠ " + t.check));
+    if (notes.length) law.appendChild(el("p", "marker", "⚠ " + t.check));
     // UX-006 (founder, 27 Dec): one version of the law on screen at a time. The official English shows first; on a Kiswahili screen
     // "Soma kwa Kiswahili" swaps it for the Kiswahili translation (quote, full section, next step's rule), and "Soma kwa Kiingereza"
     // swaps back. English text that has a translation carries the class "hasw"; the citation line stays in view in both states.
     var sw = r.lang === "sw" ? a.quote_sw : null;
-    card.appendChild(el("blockquote", "quote" + (sw ? " hasw" : ""), a.quote));
+    var part = el("div", "fulltext"); part.appendChild(el("blockquote", "quote" + (sw ? " hasw" : ""), a.quote));
     var swBtn = null;
-    if (sw) card.appendChild(transBox(sw, t));
+    if (sw) part.appendChild(transBox(sw, t));
+    law.appendChild(part);
     // Issue #67: the button is offered when any part (the quote, the full section or the next step's rule) has Kiswahili
     var nsw0 = r.lang === "sw" && r.next_step.quote_sw && r.next_step.quote && r.next_step.quote.trim() !== (a.quote || "").trim();
     if (sw || (r.lang === "sw" && a.full_text_sw && a.full_text && a.full_text !== a.quote) || nsw0 || (r.lang === "sw" && (r.amendments || []).some(function (m) { return m.quote_sw; }))) {
       swBtn = el("button", "readsw tap"); swBtn.type = "button"; swBtn.appendChild(svg("M7 7h11l-3-3M17 17H6l3 3", 14)); swBtn.appendChild(el("span", "swlbl", t.readSw)); // UX-002 A3: small centred pill (founder, 27 Dec)
       swBtn.setAttribute("aria-expanded", "false");
-      card.appendChild(swBtn);
+      law.appendChild(swBtn);
     }
     // Amendment warnings stay in view: they change what the law says
     (r.amendments || []).forEach(function (m) { card.appendChild(el("p", "amend", t.amended + ": " + String(m.warning || m.label).replace(/^(Onyo|Warning):\s*/i, "")));
-      // The amending law's own words stand beside the older text, never folded away: s.41 alone still says "not less than twelve months" (28 Dec)
+      // The amending law's own words stand beside the older text, never apart from it (with a guide, both are in the law's row; the warning stays in view): s.41 alone still says "not less than twelve months" (28 Dec)
       if (m.quote) {
         var q = el("div", "amendlaw"), qsw = r.lang === "sw" ? m.quote_sw : null; q.appendChild(el("p", "amendref", m.label));
         q.appendChild(el("blockquote", "quote" + (qsw ? " hasw" : ""), m.quote)); if (qsw) q.appendChild(transBox(qsw, t));
-        card.appendChild(q);
+        law.appendChild(q);
       } });
     shown.forEach(function (b) { card.appendChild(el("p", "badge", b)); });
     var nsw = r.lang === "sw" && r.next_step.quote_sw ? r.next_step.quote_sw.text : "";
@@ -203,25 +252,31 @@
       notes.forEach(function (b) { full.appendChild(el("p", "badge", b)); });
       if (draft) full.appendChild(el("p", "status", a.plain.source === "explainer" ? t.draft : a.plain.status));
       if (primary && primary.law_title_en) full.appendChild(el("p", "status", primary.label + " · " + primary.law_title_en + (primary.version ? " · " + primary.version : "")));
-      card.appendChild(full);
+      law.appendChild(full);
     }
     var btns = el("div", "btns");
     if (full) {
-      var tog = el("button", "ghost tap", t.law); tog.type = "button"; tog.setAttribute("aria-expanded", "false");
-      tog.addEventListener("click", function () { full.hidden = !full.hidden; tog.textContent = full.hidden ? t.law : t.lessLaw; tog.setAttribute("aria-expanded", String(!full.hidden)); });
-      btns.appendChild(tog);
+      var rule = primary && /^GN /.test(primary.label), more = !g ? t.law : rule ? t.allRule : t.allSec, less = !g ? t.lessLaw : rule ? t.partRule : t.partSec;
+      if (g && !hasFull) full.hidden = false;   // the part shown is the whole section: only its source line is left, so no button
+      else {
+        var tog = el("button", g ? "readsw tap" : "ghost tap", more); tog.type = "button"; tog.setAttribute("aria-expanded", "false");
+        tog.addEventListener("click", function () { full.hidden = !full.hidden; if (g) part.hidden = !full.hidden; tog.textContent = full.hidden ? more : less; tog.setAttribute("aria-expanded", String(!full.hidden)); });
+        if (g) law.appendChild(tog); else { btns.appendChild(tog); card.appendChild(btns); }
+      }
     }
-    var again = el("button", "outline tap", t.again); again.type = "button"; again.addEventListener("click", newQuestion); btns.appendChild(again);
-    card.appendChild(btns);
+    // UX-010 A6 (founder, 28 Dec): a new question is the last thing offered, after the next step
+    var last = el("div", "btns lastq"), again = el("button", "outline tap", t.again); again.type = "button"; again.addEventListener("click", newQuestion); last.appendChild(again);
     var wrap = el("div", "replies");
-    wrap.appendChild(botRow(card));
+    var row = botRow(card); wrap.appendChild(row);
     // The next step is its own short card under the answer
     // UX-007 (founder, 27 Dec): the sentence names its rule and ends there; "Soma kanuni · <label>" opens the rule's words,
     // which the UX-006 language button swaps like the quote. No law text sits inside the sentence
     var nlab = r.next_step.citation && r.next_step.citation.label;
     var next = el("div", "bubble card nextcard");
-    next.appendChild(el("p", null, r.next_step.text.replace(/:\s*$/, nq && nlab ? " (" + nlab + ")." : ".")));
-    if (nq) {
+    var sentence = r.next_step.text.replace(/:\s*$/, nq && nlab ? " (" + nlab + ")." : "."), nseen = {};
+    if (g && g.steps && g.steps.length) guideSteps(wrap, row, next, g, r, t, lg, tx, sentence, nseen);
+    else para(next, null, sentence, lg, nseen);
+    if (nq && !g) {
       var rule = el("div", "fulltext"); rule.hidden = true;
       rule.appendChild(el("blockquote", "quote" + (nsw ? " hasw" : ""), nq.trim()));
       if (nsw) rule.appendChild(transBox(r.next_step.quote_sw, t));
@@ -232,11 +287,31 @@
     if (CMA && cmaFits(r)) {
       var go = el("button", "cta tap", t.cmaGo); go.type = "button"; go.addEventListener("click", openRoute); next.appendChild(go);
     }
-    wrap.appendChild(botRow(next));
+    wrap.appendChild(botRow(next)); wrap.appendChild(last);
     if (swBtn) swBtn.addEventListener("click", function () {
       var on = wrap.classList.toggle("showsw"); swBtn.querySelector(".swlbl").textContent = on ? t.hideSw : t.readSw; swBtn.setAttribute("aria-expanded", String(on));
     });
     return wrap;
+  }
+  // UX-010 A2: "Hatua inayofuata" opens the steps, and the answer above folds to one line so the steps have the screen
+  function guideSteps(wrap, row, next, g, r, t, lg, tx, sentence, seen) {
+    var steps = el("div", "fulltext stepbox"), ol = el("ol", "steps"), labels = [], mini = el("button", "fold mini tap"); mini.type = "button";
+    mini.appendChild(el("span", "grow", t.ansFold + tx(g.direct || g.meaning))); mini.appendChild(svg(DOWN, 20)); mini.setAttribute("aria-expanded", "false"); wrap.appendChild(mini);
+    var f = foldRow("", function (on) { steps.hidden = !on; row.hidden = on; mini.hidden = !on; });
+    f.label.textContent = t.nextStep; next.appendChild(f.row);
+    f.row.addEventListener("click", function () { wrap.scrollIntoView({ block: "nearest" }); });
+    mini.addEventListener("click", function () { f.set(false); row.scrollIntoView({ block: "nearest" }); f.row.focus({ preventScroll: true }); });
+    if (g.awaiting_advocate) steps.appendChild(el("p", "draftmark", t.stepMark));
+    g.steps.forEach(function (x) {
+      var li = el("li"); if (x.advice) li.appendChild(el("span", "adv", t.advice));
+      var pop = explained(li, tx(x), lg, seen); if (pop) li.appendChild(pop); ol.appendChild(li);
+      x.basis.forEach(function (b) { if (labels.indexOf(b.label) < 0) labels.push(b.label); });
+    });
+    steps.appendChild(ol);
+    if (labels.length) steps.appendChild(el("p", "status", t.basis + labels.join(", ")));
+    // Where the next step only names someone to speak to, that advice stays, as the last line
+    if (!r.next_step.citation) steps.appendChild(el("p", "steplast", sentence.replace(/^(?:Hatua inayofuata|Next step):\s*(.)/, function (_, c) { return c.toUpperCase(); })));
+    next.appendChild(steps); f.set(false);
   }
   function referralCard(r) {
     var t = T[r.lang] || T[lang], card = el("div", "bubble card referral");
@@ -409,10 +484,16 @@
     });
     ruleFold(card, "rule", by("primary")); notesInto(card, r);
     if (r.passed && r.condonation) { next.appendChild(el("p", null, say(r.condonation))); ruleFold(next, "late", [r.condonation.citation]); }
-    else {
-      next.appendChild(el("p", null, say(r.next_step)));
-      var f = r.next_step.form;
-      if (f && (f.where_it_goes || f.how_served)) fold(next, "file", t.file, t.hideFile, function (inner) {
+    else next.appendChild(el("p", null, say(r.next_step)));
+    // UX-009 (founder, 28 Dec): the route's own numbered steps for filing CMA F.1, on the late screen too, which also needs that form
+    var f = r.next_step && r.next_step.form;
+    if (f && ((f.filing_steps || []).length || f.where_it_goes || f.how_served)) {
+      if (r.passed && r.condonation) next.appendChild(el("p", null, say(r.next_step)));
+      fold(next, "file", t.file, t.hideFile, function (inner) {
+        if ((f.filing_steps || []).length) {
+          var ol = el("ol", "steps"); f.filing_steps.forEach(function (x) { ol.appendChild(el("li", null, say(x))); }); inner.appendChild(ol);
+          ruleFold(inner, "r12", (r.next_step.citations || []).filter(function (c) { return c.role === "filing"; })); return;
+        }
         ["where_it_goes", "how_served"].forEach(function (k) { var x = (lang === "sw" && f[k + "_sw"]) || f[k]; if (x) inner.appendChild(el("p", null, x)); });
         inner.appendChild(el("p", "status", f.cite));
       });
@@ -443,7 +524,7 @@
       E = window.SheriaEngine.create({ corpus: D.corpus, registry: D.registry, glossary: D.glossary, holidays: D.holidays, forms: D.forms, templates: D.templates });
       // The Kiswahili translations load per law, on demand (issue #60); the shaper reads this object as files arrive
       window.SHERIA_SW = window.SHERIA_SW || {};
-      S = window.SheriaShape.makeShaper(D.registry, window.SHERIA_SW);
+      S = window.SheriaShape.makeShaper(D.registry, window.SHERIA_SW, D.guides);
       if (window.SheriaCma && D.regions && D.forms) CMA = window.SheriaCma.make({ engine: E, regions: D.regions, forms: D.forms.forms, shaper: S });
     } catch (e) { $("loading-text").textContent = T.sw.failed + " / " + T.en.failed; return; }
     document.querySelectorAll(".lang button").forEach(function (b) { b.addEventListener("click", function () { lang = b.getAttribute("data-lang"); applyLang(); }); });
