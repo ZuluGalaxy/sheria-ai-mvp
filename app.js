@@ -26,6 +26,9 @@
       showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)", trans: "Tafsiri ya Kiswahili ya kifungu hiki · Kiswahili translation of this section", transOfficial: "Toleo la Kiswahili la sheria hii · Kiswahili version of this law", officialEn: "Maandishi rasmi (Kiingereza):",
       amended: "Imerekebishwa", draft: "Maelezo rahisi ni rasimu: yanasubiri ukaguzi wa wakili.", empty: "Andika swali lako kwanza.", tooLong: "Swali ni refu mno: tumia herufi zisizozidi 2,000.",
       sheetBody: "Huduma ya kuongea na wakili haijaanza katika toleo hili la majaribio. Kwa sasa, wasiliana na wakili au msaidizi wa kisheria (paralegal) wa eneo lako.",
+      cmaGo: "Hesabu muda wangu wa CMA", cmaTitle: "Muda wa CMA", stepOf: function (n) { return "Hatua " + n + " kati ya 2"; }, count: "Hesabu", pickDate: "Chagua tarehe kwanza.", pastDate: "Chagua tarehe ya leo au iliyopita.",
+      lastDay: "Siku ya mwisho kuwasilisha CMA", lastWas: "Siku ya mwisho ilikuwa", how: "Jinsi ilivyohesabiwa", hideHow: "Ficha hesabu", file: "Jinsi ya kuiwasilisha", hideFile: "Ficha maelezo", secShow: "Soma kifungu", secHide: "Ficha kifungu",
+      routeOff: "Hatuwezi kukamilisha hatua hii kwa uhakika kutoka kwenye sheria tulizonazo. Ongea na wakili.",
       close: "Sawa", failed: "Imeshindikana kupakia sheria. Funga ukurasa kisha ujaribu tena.",
       version: function (v) { return "Toleo la majaribio · sheria " + v.laws + " · " + v.corpus + " · " + v.built; }
     },
@@ -51,6 +54,9 @@
       showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law", trans: "Kiswahili translation of this section", transOfficial: "Kiswahili version of this law", officialEn: "Official text:",
       amended: "Amended", draft: "The plain explanation is a draft, awaiting an advocate's review.", empty: "Please type your question first.", tooLong: "The question is too long: use at most 2,000 characters.",
       sheetBody: "Talking to an advocate is not available in this test version yet. For now, contact an advocate or a paralegal near you.",
+      cmaGo: "Work out my CMA deadline", cmaTitle: "CMA deadline", stepOf: function (n) { return "Step " + n + " of 2"; }, count: "Work it out", pickDate: "Pick a date first.", pastDate: "Pick today's date or an earlier one.",
+      lastDay: "Last day to refer to the CMA", lastWas: "The last day was", how: "How it was counted", hideHow: "Hide the count", file: "How to file it", hideFile: "Hide the details", secShow: "Read the section", secHide: "Hide the section",
+      routeOff: "We cannot complete this step reliably from the laws we hold. Please speak to an advocate.",
       close: "OK", failed: "The laws could not be loaded. Close the page and try again.",
       version: function (v) { return "Test version · " + v.laws + " laws · " + v.corpus + " · " + v.built; }
     }
@@ -65,7 +71,7 @@
   var TOPICS = (window.SHERIA_TOPICS || []);
   var LAW_MARK = "M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z";
 
-  var lang = "sw", topic = null, E = null, S = null, answered = false, sheetFrom = null;
+  var lang = "sw", topic = null, E = null, S = null, CMA = null, route = null, chatTop = 0, answered = false, sheetFrom = null;
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function svg(d, size, stroke) {
@@ -86,8 +92,9 @@
     document.querySelectorAll(".lang button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang)); });
     $("back").setAttribute("aria-label", t.back);
     $("chat-ask").placeholder = answered ? t.more : t.inputPh;
-    $("chat-title").textContent = topic ? topic[lang].name : t.ask;
+    $("chat-title").textContent = route ? t.cmaTitle : topic ? topic[lang].name : t.ask;
     renderTopics(); renderMenuTopics();
+    if (route) renderRoute();
   }
   function renderTopics() {
     var box = $("topics"); box.textContent = "";
@@ -111,8 +118,9 @@
   function closeMenu() { $("drawer").hidden = true; $("menu-btn").setAttribute("aria-expanded", "false"); }
   function newQuestion() { openChat(null); $("chat-ask").focus(); }
   function show(screen) {
-    $("home").hidden = screen !== "home"; $("chat").hidden = screen !== "chat";
-    $("brand").hidden = screen !== "home"; $("back").hidden = screen !== "chat";
+    if (screen !== "route") route = null;
+    $("home").hidden = screen !== "home"; $("chat").hidden = screen !== "chat"; $("route").hidden = screen !== "route";
+    $("brand").hidden = screen !== "home"; $("back").hidden = screen === "home";
   }
   function openChat(tp) {
     topic = tp || null; answered = false; $("msgs").textContent = ""; show("chat"); applyLang();
@@ -215,6 +223,9 @@
       rb.addEventListener("click", function () { rule.hidden = !rule.hidden; rb.textContent = (rule.hidden ? t.ruleShow : t.ruleHide) + (nlab ? " · " + nlab : ""); rb.setAttribute("aria-expanded", String(!rule.hidden)); });
       next.appendChild(rb); next.appendChild(rule);
     }
+    if (CMA && cmaFits(r)) {
+      var go = el("button", "cta tap", t.cmaGo); go.type = "button"; go.addEventListener("click", openRoute); next.appendChild(go);
+    }
     wrap.appendChild(botRow(next));
     if (swBtn) swBtn.addEventListener("click", function () {
       var on = wrap.classList.toggle("showsw"); swBtn.querySelector(".swlbl").textContent = on ? t.hideSw : t.readSw; swBtn.setAttribute("aria-expanded", String(on));
@@ -268,6 +279,140 @@
     // Show the start of the reply, not its end: the person reads it from the top
     row.scrollIntoView({ block: "start" });
   }
+  // UX-003 (founder, 28 Dec): the CMA route, from two questions to one date. Every question, date, count, note and next step is
+  // the route's own text (engine/route_cma.js); the interface adds only button labels. Reminders are left out (subscriber add-on, after the MVP).
+  // Until the API names the route (R-1), the button shows when the answer or its next step cites GN 64/2007 r.10 or Cap. 366 ss.37-45
+  function cmaFits(r) {
+    return (r.citations || []).filter(function (c) { return c.role === "primary"; }).concat(r.next_step && r.next_step.citation ? [r.next_step.citation] : []).some(function (c) {
+      var n = parseInt(c.section_ref, 10);
+      return (c.law_id === "tz-gn-2007-64" && n === 10) || (c.law_id === "tz-cap-366" && n >= 37 && n <= 45);
+    });
+  }
+  var CMA_LAWS = ["tz-gn-2007-64", "tz-cap-366"];
+  function say(o, key) { return (o && (o[(key || "text") + "_" + lang] || o[(key || "text") + "_en"])) || ""; }
+  function openRoute() { chatTop = $("msgs").scrollTop; route = { step: "kind", kind: "", date: "", region: "", help: false, err: "", reply: null }; show("route"); applyLang(); }
+  function routeStep(step) { route.step = step; route.err = ""; route.help = false; renderRoute(); }
+  function routeBack() {
+    if (route.step === "result" && route.kind !== "excluded_service") return routeStep("date");
+    if (route.step !== "kind") return routeStep("kind");
+    show("chat"); applyLang(); $("msgs").scrollTop = chatTop;
+  }
+  function countRoute() {
+    var asked = route, need = CMA_LAWS.filter(function (id) { return ((window.SHERIA_DATA || {}).renderings_laws || {})[id] && !swLoaded[id]; });
+    var run = function () {
+      if (route !== asked) return; // the person has left the route while the Kiswahili was loading
+      try { route.reply = CMA.deadline({ kind: route.kind, event_date: route.date, region: route.region }); } catch (e) { route.reply = { api_error: { code: "route_not_available" } }; }
+      if (route.reply.api_error && route.reply.api_error.code === "invalid_request") { route.err = T[lang].pastDate; route.step = "date"; renderRoute(); return; }
+      routeStep("result");
+    };
+    if (need.length) loadSw(need, run); else run();
+  }
+  // A small pill that opens and closes a box under it; "open" keeps its state when the language changes
+  function fold(box, key, showText, hideText, fill) {
+    var inner = el("div", "fulltext"), b = el("button", "readsw tap"); b.type = "button";
+    var set = function () { inner.hidden = !route.open[key]; b.textContent = inner.hidden ? showText : hideText; b.setAttribute("aria-expanded", String(!inner.hidden)); };
+    fill(inner); set();
+    b.addEventListener("click", function () { route.open[key] = !route.open[key]; set(); });
+    box.appendChild(b); box.appendChild(inner);
+  }
+  // The rule's own words behind "Soma kanuni" (UX-007); on a Kiswahili screen the pill inside swaps English and Kiswahili (UX-006)
+  function ruleFold(box, key, cites) {
+    var t = T[lang], c = cites[0]; if (!c) return;
+    var gn = /^GN /.test(c.label), tail = " · " + c.label;
+    fold(box, key, (gn ? t.ruleShow : t.secShow) + tail, (gn ? t.ruleHide : t.secHide) + tail, function (inner) {
+      var part = el("div", "replies"), has = false;
+      cites.forEach(function (x) {
+        var sw = lang === "sw" ? x.quote_sw : null; if (sw) has = true;
+        part.appendChild(el("blockquote", "quote" + (sw ? " hasw" : ""), x.quote));
+        if (sw) part.appendChild(transBox(sw, t));
+      });
+      part.appendChild(el("p", "status", (lang === "sw" && c.law_title_sw ? c.law_title_sw + " (" + c.law_title_en + ")" : c.law_title_en)));
+      if (/^OCR/.test(c.check_status || "")) part.appendChild(el("p", "marker", "⚠ " + t.check));
+      inner.appendChild(part);
+      if (has) {
+        var s = el("button", "readsw tap"); s.type = "button"; s.appendChild(svg("M7 7h11l-3-3M17 17H6l3 3", 14)); s.appendChild(el("span", "swlbl", t.readSw)); s.setAttribute("aria-expanded", "false");
+        s.addEventListener("click", function () { var on = part.classList.toggle("showsw"); s.querySelector(".swlbl").textContent = on ? t.hideSw : t.readSw; s.setAttribute("aria-expanded", String(on)); });
+        inner.appendChild(s);
+      }
+    });
+  }
+  function notesInto(box, r) { (r.advocate_notes || []).forEach(function (n) { box.appendChild(el("p", "amend anote", say(n))); }); }
+  function advocateBtn() { var b = el("button", "dark tap", T[lang].advocate); b.type = "button"; b.addEventListener("click", function () { openSheet("advocate"); }); return b; }
+  function renderRoute() {
+    var t = T[lang], box = $("route"), o = CMA.options(); box.textContent = "";
+    route.open = route.open || {};
+    if (route.step === "result") routeResult(box, t);
+    else {
+      box.appendChild(el("p", "stepno", t.stepOf(route.step === "kind" ? 1 : 2)));
+      if (route.step === "kind") routeKind(box, o.kind); else routeDate(box, t, o);
+    }
+    box.scrollTop = 0;
+    var h = box.querySelector("[tabindex='-1']"); if (h) h.focus({ preventScroll: true });
+  }
+  function routeKind(box, q) {
+    var h = el("h2", "rq", say(q, "question")); h.tabIndex = -1; box.appendChild(h);
+    q.choices.forEach(function (x) {
+      var b = el("button", "choice tap" + (route.kind === x.value ? " on" : "")); b.type = "button";
+      b.appendChild(el("span", null, say(x, "label"))); b.appendChild(svg("M9 6l6 6-6 6", 18));
+      b.addEventListener("click", function () {
+        if (route.kind !== x.value) { route.date = ""; route.open = {}; }
+        route.kind = x.value;
+        if (x.value === "excluded_service") countRoute(); else routeStep("date");
+      });
+      box.appendChild(b);
+    });
+  }
+  function routeDate(box, t, o) {
+    var q = o.event_date[route.kind], D = window.SHERIA_DATA, form = el("form", "rform"); form.noValidate = true;
+    var head = el("div", "rlab"), lab = el("label", "rq2", say(q, "question")); lab.htmlFor = "r-date"; lab.tabIndex = -1; head.appendChild(lab);
+    var hb = el("button", "help tap"); hb.type = "button"; hb.setAttribute("aria-label", t.help || "Help"); hb.setAttribute("aria-controls", "r-help"); hb.appendChild(el("span", null, "?")); head.appendChild(hb); form.appendChild(head);
+    var pop = el("p", "pop", say(q, "help")); pop.id = "r-help"; pop.hidden = !route.help; hb.setAttribute("aria-expanded", String(route.help)); form.appendChild(pop);
+    hb.addEventListener("click", function () { route.help = pop.hidden; pop.hidden = !route.help; hb.setAttribute("aria-expanded", String(route.help)); });
+    var d = el("input", "rin"); d.type = "date"; d.id = "r-date"; d.max = window.SheriaCma.todayTZ(); d.value = route.date; form.appendChild(d);
+    var err = el("p", "rerr", route.err); err.id = "r-err"; err.setAttribute("role", "alert"); err.hidden = !route.err; d.setAttribute("aria-describedby", "r-err"); form.appendChild(err);
+    d.addEventListener("input", function () { route.date = d.value; route.err = ""; err.hidden = true; });
+    var rl = el("label", "rq2", say(o.region, "question")); rl.htmlFor = "r-region"; form.appendChild(rl);
+    var s = el("select", "rin"); s.id = "r-region"; s.appendChild(new Option("—", ""));
+    ["mainland", "zanzibar"].forEach(function (k) { ((D.regions || {})[k] || []).forEach(function (n) { s.appendChild(new Option(n, n)); }); });
+    s.value = route.region; s.addEventListener("change", function () { route.region = s.value; }); form.appendChild(s);
+    var go = el("button", "cta tap", t.count); go.type = "submit"; form.appendChild(go);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault(); route.date = d.value; route.open = {};
+      var bad = !d.value ? t.pickDate : d.value > d.max ? t.pastDate : "";
+      if (bad) { route.err = bad; err.textContent = bad; err.hidden = false; d.focus(); return; }
+      countRoute();
+    });
+    box.appendChild(form);
+  }
+  function routeResult(box, t) {
+    var r = route.reply, card = el("div", "bubble card"), next = el("div", "bubble card nextcard"); card.tabIndex = -1;
+    box.appendChild(card);
+    if (r.api_error) { card.classList.add("referral"); card.appendChild(el("p", null, t.routeOff)); card.appendChild(advocateBtn()); return; }
+    var by = function (role) { return r.citations.filter(function (c) { return c.role === role; }); };
+    box.appendChild(next);
+    if (!r.last_day) { // Zanzibar (C4) and the services the Act leaves out (C6): no date is counted
+      card.classList.add("referral"); card.appendChild(el("p", null, say(r.message)));
+      ruleFold(card, "law", r.citations); notesInto(card, r);
+      next.appendChild(el("p", null, say(r.next_step))); next.appendChild(advocateBtn()); return;
+    }
+    if (r.status !== "in_time") card.classList.add("late");
+    var top = el("div", "rday"); top.appendChild(el("span", "rsmall", r.passed ? t.lastWas : t.lastDay)); top.appendChild(el("span", "rbig", say(r.last_day))); top.appendChild(el("span", "rleft", say(r.summary_short))); card.appendChild(top);
+    fold(card, "count", t.how, t.hideHow, function (inner) {
+      var ol = el("ol", "rcount"); r.counting.forEach(function (x) { ol.appendChild(el("li", null, say(x))); }); inner.appendChild(ol);
+      ruleFold(inner, "r4", by("counting"));
+    });
+    ruleFold(card, "rule", by("primary")); notesInto(card, r);
+    if (r.passed && r.condonation) { next.appendChild(el("p", null, say(r.condonation))); ruleFold(next, "late", [r.condonation.citation]); }
+    else {
+      next.appendChild(el("p", null, say(r.next_step)));
+      var f = r.next_step.form;
+      if (f && (f.where_it_goes || f.how_served)) fold(next, "file", t.file, t.hideFile, function (inner) {
+        ["where_it_goes", "how_served"].forEach(function (k) { var x = (lang === "sw" && f[k + "_sw"]) || f[k]; if (x) inner.appendChild(el("p", null, x)); });
+        inner.appendChild(el("p", "status", f.cite));
+      });
+    }
+    next.appendChild(advocateBtn());
+  }
   // One sheet for the advocate notice, the first-use welcome, terms and privacy, about, and "coming soon"
   function openSheet(kind) {
     var t = T[lang], title, body, btn = t.close, build = window.SHERIA_BUILD, ver = (kind === "terms" || kind === "about") && build;
@@ -293,9 +438,10 @@
       // The Kiswahili translations load per law, on demand (issue #60); the shaper reads this object as files arrive
       window.SHERIA_SW = window.SHERIA_SW || {};
       S = window.SheriaShape.makeShaper(D.registry, window.SHERIA_SW);
+      if (window.SheriaCma && D.regions && D.forms) CMA = window.SheriaCma.make({ engine: E, regions: D.regions, forms: D.forms.forms, shaper: S });
     } catch (e) { $("loading-text").textContent = T.sw.failed + " / " + T.en.failed; return; }
     document.querySelectorAll(".lang button").forEach(function (b) { b.addEventListener("click", function () { lang = b.getAttribute("data-lang"); applyLang(); }); });
-    $("back").addEventListener("click", function () { topic = null; show("home"); applyLang(); });
+    $("back").addEventListener("click", function () { if (route) { routeBack(); return; } topic = null; show("home"); applyLang(); });
     $("home-form").addEventListener("submit", function (e) { e.preventDefault(); var v = $("home-ask").value; $("home-ask").value = ""; openChat(null); ask(v); });
     $("chat-form").addEventListener("submit", function (e) { e.preventDefault(); var v = $("chat-ask").value; $("chat-ask").value = ""; ask(v); });
     document.querySelectorAll("[data-sheet]").forEach(function (b) { b.addEventListener("click", function () { openSheet(b.getAttribute("data-sheet")); }); });
