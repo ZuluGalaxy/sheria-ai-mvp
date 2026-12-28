@@ -237,6 +237,30 @@
     $("msgs").appendChild(el("div", "user rise", q));
     var r;
     try { r = S.shape(E.run(q), "template", false); } catch (e) { r = { kind: "referral", lang: lang, message: t.failed, next_step: null }; }
+    // A Kiswahili answer citing a law whose translations are not loaded yet: load that law's file, then shape again
+    var need = swNeeded(r);
+    if (need.length) { loadSw(need, function () { try { r = S.shape(E.run(q), "template", false); } catch (e) { } render(r, t); }); return; }
+    render(r, t);
+  }
+  var swLoaded = {};
+  function swNeeded(r) {
+    var L = (window.SHERIA_DATA || {}).renderings_laws || {}, ids = [];
+    if (r.lang !== "sw" || r.kind !== "answer") return ids;
+    (r.citations || []).concat(r.next_step && r.next_step.citation ? [r.next_step.citation] : []).forEach(function (c) {
+      if (c && L[c.law_id] && !swLoaded[c.law_id] && ids.indexOf(c.law_id) < 0) ids.push(c.law_id); });
+    return ids;
+  }
+  function loadSw(ids, done) {
+    var L = window.SHERIA_DATA.renderings_laws, left = ids.length, finished = false;
+    var end = function () { if (!finished) { finished = true; done(); } };
+    setTimeout(end, 4000); // a slow or missing file never holds the answer back: it shows in English only
+    ids.forEach(function (id) {
+      var s = document.createElement("script"); s.src = L[id];
+      s.onload = s.onerror = function () { swLoaded[id] = true; if (--left === 0) end(); };
+      document.head.appendChild(s);
+    });
+  }
+  function render(r, t) {
     var row = r.kind === "answer" && r.answer ? answerCard(r) : referralCard(r);
     // UX-008 (founder, 27 Dec, temporary): "Uliza swali jingine…" until follow-up questions are linked (R-4); then back to "Uliza zaidi kuhusu hili…"
     answered = r.kind === "answer"; $("chat-ask").placeholder = answered ? t.more : t.inputPh;
@@ -266,7 +290,9 @@
     var D = window.SHERIA_DATA;
     try {
       E = window.SheriaEngine.create({ corpus: D.corpus, registry: D.registry, glossary: D.glossary, holidays: D.holidays, forms: D.forms, templates: D.templates });
-      S = window.SheriaShape.makeShaper(D.registry, D.renderings_sw);
+      // The Kiswahili translations load per law, on demand (issue #60); the shaper reads this object as files arrive
+      window.SHERIA_SW = window.SHERIA_SW || {};
+      S = window.SheriaShape.makeShaper(D.registry, window.SHERIA_SW);
     } catch (e) { $("loading-text").textContent = T.sw.failed + " / " + T.en.failed; return; }
     document.querySelectorAll(".lang button").forEach(function (b) { b.addEventListener("click", function () { lang = b.getAttribute("data-lang"); applyLang(); }); });
     $("back").addEventListener("click", function () { topic = null; show("home"); applyLang(); });
