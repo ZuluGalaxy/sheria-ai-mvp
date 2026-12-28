@@ -9,12 +9,20 @@
   const API_VERSION = "1.0";
   function makeShaper(registry, renderings) {
     const REG = new Map(registry.map(r => [r.law_id, r])), SW = renderings || {};
-    // The unofficial Kiswahili of exactly the English shown: one subsection, or the whole section. Null when there is none.
+    // One lettered paragraph, "(b) …": its Kiswahili line, only when that letter starts one line in each language and the lines break alike
+    function paragraph(e, en) {
+      const m = /^(\([a-z]+\)) [^\n]+$/.exec(en); if (!m) return null;
+      const lines = t => t.split("\n").map(x => x.trim()).filter(x => x.startsWith(m[1]));
+      const hits = e.subs.filter(s => lines(s.en).includes(en)); if (hits.length !== 1) return null;
+      if (hits[0].en.trim().split("\n").length !== hits[0].sw.trim().split("\n").length) return null; // lines break differently: no certain match
+      const sw = lines(hits[0].sw); return lines(hits[0].en).length === 1 && sw.length === 1 ? sw[0] : null;
+    }
+    // The unofficial Kiswahili of exactly the English shown: one subsection, one lettered paragraph, or the whole section. Null when there is none.
     function rendering(rec, english) {
       const e = rec && SW[rec.law_id + "|" + rec.section_ref], en = String(english || "").trim();
       if (!e || !en) return null;
       const sub = e.subs.find(s => s.en.trim() === en);
-      const text = sub ? sub.sw : e.subs.map(s => s.en).join("\n").trim() === en ? e.subs.map(s => s.sw).join("\n") : null;
+      const text = sub ? sub.sw : e.subs.map(s => s.en).join("\n").trim() === en ? e.subs.map(s => s.sw).join("\n") : paragraph(e, en);
       return text ? { text, heading: e.heading_sw, status: e.status || "unofficial_translation", review: e.review, source: e.source || "" } : null;
     }
     const KIND = { answered: "answer", refer_no_citable_source: "referral", refer_not_loaded: "referral", blocked_citation_check: "referral",

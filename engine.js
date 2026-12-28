@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 760101b). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 25a89d0). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -368,17 +368,23 @@
     }
     const lawName = (r, lang) => { const g = regById.get(r.law_id); return lang === "sw" && g && g.title_sw ? g.title_sw : (r.title_en || r.law_id); };
     const cite = r => `[${r.law_id} §${r.section_ref}]`;
+    // Issue #59: a labour officer, a trade union and the CMA are named only for labour matters: the quoted section is labour law or,
+    // when nothing is quoted, the question is about work. Everyone else is sent to an advocate or a paralegal
+    const isLabour = r => (r.topics || []).includes("labour");
+    const referTo = (q, lang) => detectTopics(q, { company: SETTINGS.companyGate }).includes("labour") ? MSG[lang].nextReferLabour : MSG[lang].nextRefer;
 
     const MSG = {
       sw: {
         refer: "Siwezi kujibu hili kwa uhakika kutoka kwenye sheria nilizonazo.",
-        nextRefer: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal), au afisa kazi wa eneo lako.",
+        nextRefer: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal).",
+        nextReferLabour: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal), au afisa kazi wa eneo lako.",
         unknown: a => `Sijapata ${a} katika orodha ya sheria za Tanzania iliyothibitishwa. Sitakisia.`,
         noSection: (s, law) => `Sijapata ${s} katika ${law}. Sitakisia namba ya kifungu.`,
         notLoaded: a => `Sheria hiyo (${a}) inajulikana, lakini maandishi yake rasmi bado hayajaingizwa hapa.`,
         lead: (law, u, ref) => `Kwa mujibu wa ${law}, ${u} ${ref}, maandishi rasmi yanasema:`,
         full: "Onyesha kifungu chote", next: "Hatua inayofuata:",
-        nextGeneral: "kama hili linahusu hali yako, ongea na afisa kazi, chama chako cha wafanyakazi au wakili kabla ya kuchukua hatua.",
+        nextGeneral: "kama hili linahusu hali yako, ongea na wakili au msaidizi wa kisheria (paralegal) kabla ya kuchukua hatua.",
+        nextLabour: "kama hili linahusu hali yako, ongea na afisa kazi, chama chako cha wafanyakazi au wakili kabla ya kuchukua hatua.",
         nextCMA: "kama unaona kuachishwa kazi si halali, wasilisha mgogoro Tume ya Usuluhishi na Uamuzi (CMA) ndani ya muda ambao kanuni inaweka:",
         amend: law => `Onyo: kifungu hiki kimerekebishwa na ${law}.`,
         insert: law => `Hiki ni kifungu kipya kilichoongezwa na ${law}; bado hakimo kwenye toleo la R.E.`,
@@ -388,13 +394,15 @@
       },
       en: {
         refer: "I can't answer this reliably from the laws I hold.",
-        nextRefer: "Next step: speak to an advocate, a paralegal or your local labour officer.",
+        nextRefer: "Next step: speak to an advocate or a paralegal.",
+        nextReferLabour: "Next step: speak to an advocate, a paralegal or your local labour officer.",
         unknown: a => `I could not find ${a} in the verified list of Tanzanian laws. I will not guess.`,
         noSection: (s, law) => `I could not find ${s} in the ${law}. I will not guess a section number.`,
         notLoaded: a => `That law (${a}) is known, but its official text is not loaded here yet.`,
         lead: (law, u, ref) => `Under the ${law}, ${u} ${ref}, the official text says:`,
         full: "Show the full section", next: "Next step:",
-        nextGeneral: "if this affects your own situation, speak to a labour officer, your trade union or an advocate before you act.",
+        nextGeneral: "if this affects your own situation, speak to an advocate or a paralegal before you act.",
+        nextLabour: "if this affects your own situation, speak to a labour officer, your trade union or an advocate before you act.",
         nextCMA: "if you think the termination was unfair, refer the dispute to the Commission for Mediation and Arbitration (CMA) within the time the rule sets:",
         amend: law => `Warning: this section was amended by the ${law}.`,
         insert: law => `This is a new section added by the ${law}; it is not yet in the R.E. text.`,
@@ -424,10 +432,10 @@
       const firstSub = (subsections(top.text)[0] || {}).label;
       if (lang === "sw" && top.explainer_sw && (sub.only || !sub.label || sub.label === firstSub)) card.explainer = { text: top.explainer_sw, status: top.explainer_status || "" };
       const r10 = byKey.get("tz-gn-2007-64|10");
-      if (isTermination(q) && r10 && CITABLE.has(r10.text_status)) {
+      if (isLabour(top) && isTermination(q) && r10 && CITABLE.has(r10.text_status)) {
         const first = subsections(r10.text)[0].text;
         card.next = { text: M.nextCMA, quote: clip(first, 400), rec: r10 }; card.cites.push(r10);
-      } else card.next = { text: M.nextGeneral };
+      } else card.next = { text: isLabour(top) ? M.nextLabour : M.nextGeneral };
       const seen = new Set(); card.cites = card.cites.filter(r => { const k = r.law_id + "|" + r.section_ref; if (seen.has(k)) return false; seen.add(k); return true; });
       card.answer = card.cites.map(cite).join(" ");
       // What the citation check may accept: the retrieved sections, the amendments linked to them, and route rules applied by code
@@ -467,11 +475,11 @@
       const unknown = auths.filter(a => !a.resolved), notLoaded = auths.filter(a => a.resolved && !a.loaded);
       if (unknown.length) {
         t.stages.push({ n: 2, name: "Verify", state: "fail", detail: { "Not in registry": unknown.map(a => a.raw).join("; ") } });
-        return finish(t, "refuse_unknown_authority", { text: M.unknown(unknown.map(a => `"${a.raw}"`).join(", ")) + " " + M.refer, next: M.nextRefer });
+        return finish(t, "refuse_unknown_authority", { text: M.unknown(unknown.map(a => `"${a.raw}"`).join(", ")) + " " + M.refer, next: referTo(q, t.lang) });
       }
       if (notLoaded.length) {
         t.stages.push({ n: 2, name: "Verify", state: "warn", detail: { "Known, text not loaded": notLoaded.map(a => `${a.raw} → ${a.resolved}`).join("; ") } });
-        return finish(t, "refer_not_loaded", { text: M.notLoaded(notLoaded.map(a => a.raw).join(", ")) + " " + M.refer, next: M.nextRefer });
+        return finish(t, "refer_not_loaded", { text: M.notLoaded(notLoaded.map(a => a.raw).join(", ")) + " " + M.refer, next: referTo(q, t.lang) });
       }
       const lawIds = new Set(auths.map(a => a.resolved));
       let named = null;
@@ -480,7 +488,7 @@
         named = CORPUS.find(r => r.law_id === id && String(r.section_ref).toUpperCase() === want);
         if (!named) {
           t.stages.push({ n: 2, name: "Verify", state: "fail", detail: { "Resolved": [...lawIds].join("; "), "Section not in that law": refs[0].raw } });
-          return finish(t, "refuse_unknown_authority", { text: M.noSection(refs[0].raw, lawName({ law_id: id, title_en: (regById.get(id) || {}).title_en }, lang)) + " " + M.refer, next: M.nextRefer });
+          return finish(t, "refuse_unknown_authority", { text: M.noSection(refs[0].raw, lawName({ law_id: id, title_en: (regById.get(id) || {}).title_en }, lang)) + " " + M.refer, next: referTo(q, t.lang) });
         }
       }
       t.stages.push({ n: 2, name: "Verify", state: "pass", detail: { "Resolved": auths.length ? auths.map(a => `${a.raw} → ${a.resolved}`).join("; ") : "no authority named; nothing to verify",
@@ -507,7 +515,7 @@
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
       Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named }, enumerable: false });
-      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M.refer, next: M.nextRefer });
+      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M.refer, next: referTo(q, t.lang) });
       const card = compose(q, lang, citable[0], qv, citable);
       const chk = checkCitations(card.answer, card.allowed);
       t.citations = chk.cites; t.problems = chk.problems;
@@ -517,7 +525,7 @@
         "Quoted": `${card.primary.law_id} §${card.primary.section_ref}${card.badges.length ? " · " + card.badges.join(" · ") : ""}`,
         "Amendments shown": card.amendments.length ? card.amendments.map(a => `${a.rec.law_id} §${a.rec.section_ref}: ${a.what}`) : "none",
         "Plain-language explainer": card.explainer ? card.explainer.status : "none; official text quoted" } });
-      if (!chk.ok) return finish(t, "blocked_citation_check", { text: M.refer, next: M.nextRefer });
+      if (!chk.ok) return finish(t, "blocked_citation_check", { text: M.refer, next: referTo(q, t.lang) });
       return finish(t, "answered", { card });
     }
     function finish(t, outcome, body) { t.outcome = outcome; Object.assign(t, body); return t; }
@@ -586,7 +594,7 @@
         t.ai.answer = { used: true, primary: "none", reason: a.reason, model: a.model };
         stage("warn", { "Result": "the model found no retrieved section that answers the question: referred", "Reason": a.reason, "Candidates": idMap });
         delete t.card; t.citations = []; t.problems = [];
-        return finish(t, "refer_no_citable_source", { text: M.refer, next: M.nextRefer });
+        return finish(t, "refer_no_citable_source", { text: M.refer, next: referTo(q, t.lang) });
       }
       const m = /^S(\d{1,2})$/.exec(a.primary || ""), rec = m && cands[+m[1] - 1];
       const problems = rec ? checkAIText(a.answer, [rec.text, q]) : [`the model chose an id that was not offered: ${a.primary}`];
@@ -603,7 +611,7 @@
       stage(chk.ok ? "pass" : "fail", { "Model's choice": `${a.primary} = ${label(rec)}${rec !== t.card.primary ? " (keyword search had " + label(t.card.primary) + " first)" : ""}`,
         "Reason": a.reason, "Wording checks": "no section or law numbers; every number appears in the quoted section or the question",
         "Citation check": chk.ok ? "passed" : chk.problems.join("; "), "Candidates": idMap });
-      if (!chk.ok) { delete t.card; return finish(t, "blocked_citation_check", { text: M.refer, next: M.nextRefer }); }
+      if (!chk.ok) { delete t.card; return finish(t, "blocked_citation_check", { text: M.refer, next: referTo(q, t.lang) }); }
       t.card = card;
       return t;
     }

@@ -36,7 +36,17 @@
     }
     const formOut = f => f && { id: f.id, title_sw: f.title_sw || "", title_en: f.title_en || "", title_sw_status: f.title_sw_status || "", cite: f.cite || "",
       where_it_goes: f.where_it_goes || "", how_served: f.how_served || "", where_it_goes_sw: f.where_it_goes_sw || "", how_served_sw: f.how_served_sw || "",
-      form_sw_status: f.form_sw_status || "", source_file: f.source_file || "" };
+      form_sw_status: f.form_sw_status || "", filing_steps: f.filing_steps || [], filing_steps_status: f.filing_steps_status || "", source_file: f.source_file || "" };
+
+    // F-015 · The CMA refuses a referral with no proof of service (GN 64/2007 r.12(2)(b) and (3)). The last filing step says so, with
+    // both provisions quoted, only while r.12 reads that way; otherwise the steps stand on the form alone
+    function filing(f) {
+      const out = formOut(f), r12 = E.byKey("tz-gn-2007-64", "12"); if (!out || !out.filing_steps.length || !r12) return { form: out, citations: [] };
+      const proof = (/^\(b\) attach .*proof.* served on the other parties.*$/m.exec(r12.text) || [])[0], refuse = E.subsections(r12.text).find(s => /shall refuse to accept a referral document until/.test(s.text));
+      if (!proof || !refuse) return { form: out, citations: [] };
+      out.filing_steps = out.filing_steps.map((s, i, a) => i < a.length - 1 ? s : { text_sw: s.text_sw + " CMA haitapokea fomu hadi ufanye hivyo.", text_en: s.text_en + " The CMA will not accept the form until you do." });
+      return { form: out, citations: [stepCitation({ rec: r12, ref: "12(2)(b)", text: proof }, "filing"), stepCitation({ rec: r12, ref: "12(3)", text: refuse.text.trim() }, "filing")] };
+    }
 
     // R-9 · Cap. 366 s.2(1) leaves these services out of the Act, so no date is counted. s.2(3) keeps ss.5, 6 and 7 for them
     function notCovered(base) {
@@ -76,7 +86,7 @@
       if (r.error) return /date/.test(r.error) ? bad(r.error) : unavailable(r.error);
       const r10 = { rec: r.rule.rec, ref: "10(" + r.rule.sub + ")", text: r.rule.quote }, r4 = { rec: r.counting.rec, ref: "4", text: r.counting.quote };
       const status = r.passed ? "passed" : r.daysLeft === 0 ? "last_day" : "in_time";
-      const n = Math.abs(r.daysLeft);
+      const n = Math.abs(r.daysLeft), file = filing(form("CMA F.1"));
       const out = { ...base, status, event_date: dateOut(r.start), period_days: r.period, last_day: dateOut(r.last), days_left: r.daysLeft, passed: r.passed,
         summary: r.passed ? { text_sw: `Muda wa kuwasilisha ulimalizika ${fmt(r.last, "sw")}, siku ${-r.daysLeft} zilizopita.`, text_en: `The time to refer ended on ${fmt(r.last, "en")}, ${-r.daysLeft} day${r.daysLeft === -1 ? "" : "s"} ago.` }
           : r.daysLeft === 0 ? { text_sw: "Leo ni siku ya mwisho.", text_en: "Today is the last day." }
@@ -89,12 +99,12 @@
                    { text_sw: `+ siku ${r.period} → ${fmt(r.rawLast, "sw")}`, text_en: `+ ${r.period} days → ${fmt(r.rawLast, "en")}` }]
           .concat(r.skipped.map(s => ({ text_sw: `${fmt(s.date, "sw")}: ${s.why.sw} → haihesabiwi kama siku ya mwisho (kanuni 4(2))`,
                                          text_en: `${fmt(s.date, "en")}: ${s.why.en} → not counted as the last day (r.4(2))` }))),
-        citations: [stepCitation(r10, "primary"), stepCitation(r4, "counting")],
+        citations: [stepCitation(r10, "primary"), stepCitation(r4, "counting"), ...file.citations],
         advocate_notes: [{ ...NOTE, text_sw: "Kanuni 4(2) imesomwa kama kusogeza siku ya mwisho hadi siku ya kazi inayofuata.", text_en: "r.4(2) is read as moving the last day on to the next working day." }],
         moveable_holidays_missing: r.unknownMoveable,
         condonation: null,
         next_step: { text_sw: `Hatua inayofuata: jaza ${(form("CMA F.1") || {}).id || "CMA F.1"}, ${(form("CMA F.1") || {}).title_sw || ""}.`,
-                     text_en: `Next step: fill in ${(form("CMA F.1") || {}).id || "CMA F.1"}, ${(form("CMA F.1") || {}).title_en || ""}.`, form: formOut(form("CMA F.1")) },
+                     text_en: `Next step: fill in ${(form("CMA F.1") || {}).id || "CMA F.1"}, ${(form("CMA F.1") || {}).title_en || ""}.`, form: file.form, citations: file.citations },
         reminders: r.passed ? [] : [7, 2].filter(n => r.daysLeft > n).map(n => dateOut(addDays(r.last, -n))),
         reminders_note: { text_sw: "Vikumbusho ni mpangilio wa programu, si sheria.", text_en: "Reminders are an app setting, not law." } };
       if (r.unknownMoveable.length) out.advocate_notes.push({ status: "legal editor to enter the dates",
