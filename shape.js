@@ -17,7 +17,7 @@
       if (!g) return null;
       const basis = p => p.basis.map(k => { const [l, r] = k.split("|"); return { law_id: l, section_ref: r, label: label(l, r) }; });
       const part = p => ({ text_sw: p.sw, text_en: p.en, basis: basis(p), advice: !!p.advice });
-      return { id: g.id, meaning: part(g.meaning), steps: g.steps.map(part), review: g.review, awaiting_advocate: !!g.advocate_check && g.review !== "advocate_ok" };
+      return { id: g.id, meaning: part(g.meaning), steps: g.steps.map(part), review: g.review, awaiting_advocate: !!g.advocate_check && g.review !== "advocate_ok" && g.review !== "cross_checked" };
     }
     // One lettered paragraph, "(b) …": its Kiswahili line, only when that letter starts one line in each language and the lines break alike
     function paragraph(e, en) {

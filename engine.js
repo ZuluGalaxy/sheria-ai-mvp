@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 0349a3c). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit eb9703d). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -356,10 +356,12 @@
     }
     const clip = (t, n) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + " […]" : t;
     // Civil Procedure Rules (Cap. 33, First Schedule) are filed as "O.XXI-r.37": shown as "First Schedule, Order XXI, rule 37"
-    const ORDER_REF = /^O\.([IVXL]+)-r\.(\w+)$/;
+    const ORDER_REF = /^O\.([IVXL]+)-r\.(\w+)$/, PART_REF = /^Sch-P([IVX]+)-(\w+)$/;
     function unit(r, lang) {
       const o = ORDER_REF.exec(String(r.section_ref));
       if (o) return lang === "sw" ? `Jedwali la Kwanza, Amri ya ${o[1]}, kanuni ya` : `First Schedule, Order ${o[1]}, rule`;
+      const part = PART_REF.exec(String(r.section_ref)); // Cap. 89's Schedule of time limits (issue #75): "Sch-PI-22"
+      if (part) return lang === "sw" ? `Jedwali, Sehemu ya ${part[1]}, kipengele cha` : `Schedule, Part ${part[1]}, item`;
       const sched = String(r.section_ref).startsWith("Sch-");
       if (sched) return lang === "sw" ? "Jedwali, aya" : "Schedule, paragraph";
       if (/^tz-(cap|act)-/.test(r.law_id)) return lang === "sw" ? "kifungu" : "section";
@@ -412,9 +414,9 @@
       }
     };
 
-    function compose(q, lang, top, qv, retrieved) {
-      const M = MSG[lang], sub = bestSub(top, qv);
-      const o = ORDER_REF.exec(String(top.section_ref));
+    function compose(q, lang, top, qv, retrieved, forced) {
+      const M = MSG[lang], sub = (forced && subsections(top.text).find(s => s.label === forced)) || bestSub(top, qv);
+      const o = ORDER_REF.exec(String(top.section_ref)) || PART_REF.exec(String(top.section_ref));
       const ref = (o ? o[2] : top.section_ref) + (sub.label && !sub.only ? `(${sub.label})` : "");
       const card = { lead: M.lead(lawName(top, lang), unit(top, lang), ref), quote: clip(sub.text, 900), full: top.text, primary: top,
         badges: [], amendments: [], explainer: null, next: null, cites: [top] };
@@ -493,11 +495,18 @@
       }
       t.stages.push({ n: 2, name: "Verify", state: "pass", detail: { "Resolved": auths.length ? auths.map(a => `${a.raw} → ${a.resolved}`).join("; ") : "no authority named; nothing to verify",
         "Section named": named ? `${named.law_id} §${named.section_ref} found` : "none" } });
+      // opts.use: { id, section: "law|ref", sub } from the answer library; ignored when the question names a law or a section
+      const lib = !named && !auths.length && !refs.length && opts.use ? byKey.get(opts.use.section) || null : null;
       let hits, dropped = [], qv;
       if (named) {
         ({ qv } = retrieve(q, expansions, lawIds));
         hits = [{ r: named, s: 1, via: null }];
         t.stages.push({ n: 3, name: "Retrieve", state: "pass", detail: { "Retrieved": [`${named.law_id} §${named.section_ref} [${named.text_status}] named in the question`] } });
+      } else if (lib) {
+        // The answer library (engine/library.js): the question matched a reviewed everyday answer, which names the section to quote
+        ({ qv } = retrieve(q, expansions, new Set([lib.law_id])));
+        hits = [{ r: lib, s: 1, via: null }]; t.library = opts.use.id;
+        t.stages.push({ n: 3, name: "Retrieve", state: "pass", detail: { "Answer library": opts.use.id, "Retrieved": [`${lib.law_id} §${lib.section_ref} [${lib.text_status}] from the matched answer`] } });
       } else {
         // A named law's own title matches its short-title section best ("Advocates Act ... fees" found s.1), so within that law
         // the search uses the rest of the question (Sprint 3)
@@ -514,9 +523,9 @@
       t.retrieved = hits.map(h => [h.r.law_id, h.r.section_ref, h.r.text_status, +h.s.toFixed(3)]);
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
-      Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named }, enumerable: false });
+      Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named || !!lib }, enumerable: false });
       if (!citable.length) return finish(t, "refer_no_citable_source", { text: M.refer, next: referTo(q, t.lang) });
-      const card = compose(q, lang, citable[0], qv, citable);
+      const card = compose(q, lang, citable[0], qv, citable, lib && opts.use.sub);
       const chk = checkCitations(card.answer, card.allowed);
       t.citations = chk.cites; t.problems = chk.problems;
       t.stages.push({ n: 4, name: "Answer and cite", state: chk.ok ? "pass" : "fail", detail: {
