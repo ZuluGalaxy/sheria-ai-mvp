@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 93674a1). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 9aa8350). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -98,6 +98,11 @@
     // Run 37: the National Social Security Fund Act (Cap. 50). Counts beside other subjects: "my employer does not pay my NSSF" is searched
     // in labour and social security law together
     social: ["nssf", "mafao", "pensheni", "pension", "hifadhi ya jamii", "social security", "provident fund"],
+    // Run 39: the Workers Compensation Act (Cap. 263). Named outright here; an accident or injury word (HURT) also counts, but only in a
+    // question that speaks of work, so a road accident alone is not sent to it. Counts beside labour
+    injury: ["wcf", "mfuko wa fidia", "fidia kwa wafanyakazi", "umia kazini", "umia nikiwa kazini", "ajali kazini", "ajali ya kazi", "ajali za kazi", "ugonjwa wa kazi",
+      "magonjwa ya kazi", "ugonjwa unaotokana na kazi", "fia kazini", "fariki kazini", "kufa kazini", "workers compensation", "workers' compensation", "injured at work",
+      "hurt at work", "accident at work", "work accident", "work injury", "occupational disease", "occupational injury", "died at work", "killed at work"],
     // The fund of public servants (Cap. 371) is known but not loaded: its members are referred, never answered from the NSSF Act
     public_fund: ["psssf", "pspf", "lapf"],
     // Law of Contract Act; counts only when no other subject is named ("mkataba wa ajira" stays labour, "mkataba wa pango" land)
@@ -123,7 +128,8 @@
   // Kiswahili verb stems carry subject and tense prefixes ("nimefukuzwa", "ameniachisha"), so they match inside a word
   // Run 20: debt stems too ("nilikopa", "mkopo", "madeni", "nilidhamini")
   const INFIX = new Set(["fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
-    "filis"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
+    "filis", "jeruhi", "meumia", "kaumia", "liumia", "yeumia", "gongwa"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
+  const HURT = ["ajali", "jeraha", "majeraha", "jeruhi", "umejeruhi", "meumia", "kaumia", "liumia", "kuumia", "waumia", "yeumia", "kilema", "gongwa", "injur", "accident"];
   const wordHit = (words, w) => words.some(x => INFIX.has(w) ? x.includes(w) : x.startsWith(w));
   // Run 26: the company subject is a setting (companyGate). Built off because it answered real case R-059 (an evidence question from a
   // company suing a bank) from Cap. 212 s.291 instead of referring it; switched on by the founder on 2026-12-16, accepting that loss
@@ -136,6 +142,13 @@
     // Run 26: a company's business ("kampuni ... biashara") is company law, not the business subject that has no law
     if (hit.includes("company")) hit = hit.filter(t => t !== "business");
     if (hit.includes("public_fund")) return ["public_fund"];
+    // Run 39: "hurt at work" said outright is a question for the Workers Compensation Act alone, unless it also speaks of dismissal, the
+    // CMA, leave or notice. An accident word beside a work word is searched in both laws. An accident with neither (a road accident) is
+    // about law not loaded, so it is referred, never answered from the law for workers
+    const hurt = HURT.some(w => wordHit(words, w));
+    if (hit.includes("injury")) { if (!isTermination(q) && !["cma", "likizo", "leave", "notisi", "notice"].some(w => wordHit(words, w))) hit = hit.filter(t => t !== "labour"); }
+    else if (hurt && hit.includes("labour")) hit.push("injury");
+    else if (hurt && !hit.length) return ["accident"];
     // Run 32: a question about a bank is mostly about a loan, a mortgage or a debt, so banking is always searched together with contract
     // and debt law (which includes the Land Act's mortgage Part). Alone, "can the bank sell my mortgaged house" reached only Cap. 342
     if (hit.includes("banking")) hit = [...new Set([...hit, "contract", "debt"])];
