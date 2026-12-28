@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit b2ac610). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 853032d). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -66,9 +66,9 @@
 
   // Topic terms: phrases match as substrings; single words match the start of a word ("kazi" matches "kazini", not "makazi").
   const TOPIC_TERMS = {
-    labour: ["kazi", "mwajiri", "mfanyakazi", "wafanyakazi", "ajira", "mshahara", "cma", "likizo", "notisi", "kiinua", "mgomo", "nidhamu", "fukuz",
+    labour: ["kazi", "mwajiri", "mfanyakazi", "wafanyakazi", "ajira", "mshahara", "mishahara", "bosi", "cma", "likizo", "notisi", "kiinua", "mgomo", "nidhamu", "fukuz",
       "achishw", "achish", "makato", "kujiuzulu", "employ", "dismiss", "terminat", "fired", "wage", "salary", "leave", "overtime", "severance",
-      "strike", "union", "labour", "labor", "worker", "job", "saa za ziada", "muda wa ziada", "maternity", "paternity", "retrench", "deduction", "probation", "resign", "arbitrat", "mediat",
+      "strike", "union", "labour", "i worked", "i have worked", "i've worked", "labor", "worker", "job", "saa za ziada", "muda wa ziada", "maternity", "paternity", "retrench", "deduction", "probation", "resign", "arbitrat", "mediat",
       "ajiri"],   // Run 20: "kuajiriwa", "kuajiri" (to be employed, to employ) name the subject too
     land: ["ardhi", "shamba", "mashamba", "kiwanja", "viwanja", "mpaka wa", "hatimiliki", "hati miliki", "mpangaji", "kodi ya nyumba", "land",
       "plot", "boundary", "title deed", "tenant", "landlord", "lease", "dlht"],
@@ -153,6 +153,15 @@
     // ---- Glossary: Kiswahili query terms -> English terms of the official text (draft, legal editor to review)
     // English words users type that the official text does not use ("dismissal" for "termination")
     const SYNONYMS = (data.glossary && data.glossary.synonyms_en) || [];
+    // Situations (issue #70): an everyday event that no single phrase names. "Unpaid wages" counts only when labour is the one subject of
+    // the question and no other payment (overtime, leave, severance) is named, so a debt or rent question with "hanilipi" is untouched;
+    // the search terms differ while the job lasts and once it has ended
+    const SITUATIONS = (data.glossary && data.glossary.situations) || [];
+    function situation(q) {
+      const s = norm(q), topics = detectTopics(q, { company: SETTINGS.companyGate });
+      return SITUATIONS.filter(x => topics.length === 1 && topics[0] === x.topic && x.any.some(w => s.includes(w)) && !x.not.some(w => s.includes(w)))
+        .map(x => { const over = x.ended.some(w => s.includes(w)); return { sw: x.name + (over ? " (job ended)" : ""), en: over ? x.en_ended : x.en }; });
+    }
     function expand(q) {
       const s = norm(q), hits = [];
       // an exact phrase first; otherwise the same words in another form ("wamenifukuza" for "kufukuzwa")
@@ -167,7 +176,7 @@
           for (; j >= 0; j = s.indexOf(long, j + 1)) if (j <= i && i + w.length <= j + long.length) { cover = true; break; }
           if (!cover) return false; }
         return true; };
-      return hits.filter(h => !hits.some(o => o !== h && o.sw.length > h.sw.length && o.sw.includes(h.sw) && inside(h.sw, o.sw)));
+      return hits.filter(h => !hits.some(o => o !== h && o.sw.length > h.sw.length && o.sw.includes(h.sw) && inside(h.sw, o.sw))).concat(situation(q));
     }
 
     // ---- Index: TF-IDF over heading (weighted x3), text and aliases. Kiswahili reaches the English text only through
