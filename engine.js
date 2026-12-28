@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 07a90ed). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 31574d5). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -66,7 +66,7 @@
 
   // Topic terms: phrases match as substrings; single words match the start of a word ("kazi" matches "kazini", not "makazi").
   const TOPIC_TERMS = {
-    labour: ["kazi", "mwajiri", "mfanyakazi", "wafanyakazi", "ajira", "mshahara", "mishahara", "bosi", "cma", "likizo", "notisi", "kiinua", "mgomo", "nidhamu", "fukuz",
+    labour: ["kazi", "mwajiri", "mfanyakazi", "wafanyakazi", "ajira", "mshahara", "mishahara", "bosi", "cma", "likizo", "notisi", "kiinua", "mgomo", "nidhamu", "jiuzulu", "fukuz",
       "achishw", "achish", "makato", "kujiuzulu", "employ", "dismiss", "terminat", "fired", "wage", "salary", "leave", "overtime", "severance",
       "strike", "union", "labour", "i worked", "i have worked", "i've worked", "labor", "worker", "job", "saa za ziada", "muda wa ziada", "maternity", "paternity", "retrench", "deduction", "probation", "resign", "arbitrat", "mediat",
       "ajiri"],   // Run 20: "kuajiriwa", "kuajiri" (to be employed, to employ) name the subject too
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6 }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -201,8 +201,9 @@
     const SITUATIONS = (data.glossary && data.glossary.situations) || [];
     function situation(q) {
       const s = norm(q), topics = detectTopics(q, { company: SETTINGS.companyGate });
-      return SITUATIONS.filter(x => topics.length === 1 && topics[0] === x.topic && x.any.some(w => s.includes(w)) && !x.not.some(w => s.includes(w)))
-        .map(x => { const over = x.ended.some(w => s.includes(w)); return { sw: x.name + (over ? " (job ended)" : ""), en: over ? x.en_ended : x.en }; });
+      // (Run 47: "need" lists groups that must each be met too, so "dismissed" with "how many days" is one situation and "dismissed" alone is not)
+      return SITUATIONS.filter(x => topics.length === 1 && topics[0] === x.topic && x.any.some(w => s.includes(w)) && (x.need || []).every(g => g.some(w => s.includes(w))) && !x.not.some(w => s.includes(w)))
+        .map(x => { const over = (x.ended || []).some(w => s.includes(w)); return { sw: x.name + (over ? " (job ended)" : ""), en: over ? x.en_ended : x.en, section: x.section || null }; });
     }
     function expand(q) {
       const s = norm(q), hits = [];
@@ -341,8 +342,10 @@
       if (restrictTo) pool = pool.filter(({ r }) => restrictTo.has(r.law_id) || (r.amends && restrictTo.has(r.amends.law_id)));
       else pool = pool.filter(({ r }) => lawOpen(r.law_id, q));
       // The minimum score applies to the raw match; ranking also uses the section's prior and how much of its heading the question covers
+      // Run 47: a situation may name the section that governs it; that section is lifted, but only if the search found it on its own words
+      const governs = new Set(expansions.map(e => e.section).filter(Boolean));
       const qset = new Set(qv.keys()), child = CHILD_TERMS.some(w => norm(q).includes(w));
-      let hits = pool.map(({ r, i }) => { const raw = cosine(qv, idx.vecs.get(i)); return { r, raw, s: raw * prior(r, child) * (1 + 0.3 * coverage(r, qset)) * shortness(r) }; })
+      let hits = pool.map(({ r, i }) => { const raw = cosine(qv, idx.vecs.get(i)); return { r, raw, s: raw * prior(r, child) * (1 + 0.3 * coverage(r, qset)) * shortness(r) * (governs.has(r.law_id + "|" + r.section_ref) ? SETTINGS.governW : 1) }; })
         .filter(h => h.raw >= SETTINGS.minScore);
       // Blend (Run 22): the word score as a share of the best word score, less denseW for every 0.01 that the section's meaning score
       // falls below the question's best meaning score (a section without one counts as 0.1 below). Meaning scores are bunched
