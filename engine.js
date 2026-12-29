@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 04b56ef). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 7bd7a42). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -144,7 +144,7 @@
   const INFIX = new Set(["bakwa", "fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
     "ibiwa", "tapeli", "filis", "jeruhi", "meumia", "kaumia", "liumia", "yeumia", "gongwa"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
   const HURT = ["ajali", "jeraha", "majeraha", "jeruhi", "umejeruhi", "meumia", "kaumia", "liumia", "kuumia", "waumia", "yeumia", "kilema", "gongwa", "injur", "accident"];
-  const CRIME = ["bakwa", "ubakaji", "kubaka", "rape", "raped", "wizi", "aliiba", "ameiba", "polisi", "police", "arrested", "mauaji", "murder", "theft", "stolen", "robbed", "scammed", "kulawiti", "alilawiti", "ibiwa", "tapeli"];
+  const CRIME = ["bakwa", "ubakaji", "kubaka", "rape", "raped", "wizi", "aliiba", "ameiba", "polisi", "police", "arrested", "mauaji", "murder", "theft", "stolen", "robbed", "scammed", "kuniua", "kumuua", "kutuua", "kulawiti", "alilawiti", "ibiwa", "tapeli"];
   const wordHit = (words, w) => words.some(x => INFIX.has(w) ? x.includes(w) : x.startsWith(w));
   // Run 26: the company subject is a setting (companyGate). Built off because it answered real case R-059 (an evidence question from a
   // company suing a bank) from Cap. 212 s.291 instead of referring it; switched on by the founder on 2026-12-16, accepting that loss
@@ -238,6 +238,7 @@
     const WEAK = new Set(["company", "contract", "business", "procedure", "family"]);
     function subjects(q) {
       if (foreignLease(q)) return ["foreign_lease"];
+      if (marriageAge(q)) return ["marriage_age"];
       const t = detectTopics(q, { company: SETTINGS.companyGate });
       // a lawyer named beside work ("do I need a lawyer at the CMA?") does not make it a question about the Advocates Act
       const lawyer = t.length === 2 && t.includes("labour") && t.includes("platform") && /\b(cma|usuluhishi|mwajiri|employer|labou?r)\b/.test(norm(q));
@@ -271,6 +272,15 @@
     }
     // Whether a non-citizen may rent a home is open: Cap. 113 s.19(2)(b), read literally, allows a lease only for approved investment.
     // Both AI legal editors' check, 2026-12-29: refer it, never say yes or no. A lease for investment is answered from ss.19 and 20.
+    // Run 52: how old someone must be to marry is referred, never answered. Cap. 29 s.13 and s.17 as printed still allow it below 18,
+    // and court decisions on that rule are not in the corpus. Adults' questions about marrying are answered as before
+    const marriageAge = q => { const n = norm(q);
+      const wed = /\b(ku|ki|a|ana|ali|ame|ata|ni|nina|nili|u|una|wa|ana?we?za ku)?(olewa|olewe|oa|oe|ozwa|ozwe|ozesha|ozeshwa|ozeshe)\b|\b\w*(kumwoz|kumuoz|mwozesh|muozesh)\w*|\bmarry\b|\b(get|gets|getting|be|being|got|was) married\b|\bmarriage\b|\bndoa\b|\bbride\b/.test(n);
+      if (!wed) return false;
+      if (/\b(umri|underage|under age|minimum age|legal age|marriage age|marriageable|age (of|for|to|at)|how old|what age|which age|child marriage|child bride|early marriage|forced marriage of a child)\b|utotoni|\bmarry(ing)? off\b/.test(n) && !/(matunzo|maintenance|custody|umri wa mtoto)/.test(n)) return true;
+      const young = /\b(ana|nina|wa|mwenye|una|akiwa|akiwa na|nikiwa na|ni) (umri wa )?miaka (9|1[0-7])\b/.test(n) || /\b(9|1[0-7])[- ]?(years?|yrs?)([- ]old)?\b/.test(n) || /\b(am|is|aged|at|turned) (9|1[0-7])\b/.test(n);
+      const act = /(olewa|olewe|\bkuoa\b|\banaoa\b|ozwa|ozesh|\bmarry\b|\b(get|gets|getting|be|being) married\b)/.test(n);
+      return act && (young || /\b(mwanafunzi|mtoto wa (shule|kike)|mtoto (anaweza|kuolewa|aolewe|wangu kuolewa)|schoolgirl|minor|child (can|be|get|to) )/.test(n)); };
     const foreignLease = q => { const n = norm(q);
       return /(\bmgeni\b|\bwageni\b|raia wa kigeni|raia wa nje|\b(asiye|wasio|si|sio) raia|\bforeign(er|ers| national| nationals| citizen| citizens)\b|\bnon ?-?citizens?\b|not a citizen|\bexpats?\b)/.test(n)
         && /(\b(ku|a|wa|ni|na|ana|wana|nina|ange)?(pang(a|e|isha|ishe|ishwa|ishiwa)|mpangisha|mpangishia|wapangisha)\b|\b(rent|rents|renting|lease|leases|leasing)\b)/.test(n)
