@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 07a2024). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit d06bca9). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -240,6 +240,16 @@
       if (foreignLease(q)) return ["foreign_lease"];
       if (marriageAge(q)) return ["marriage_age"];
       const t = detectTopics(q, { company: SETTINGS.companyGate });
+      // Injury and safety at work (2026-12-29): one bank over the Workers Compensation Act and the Occupational Health and Safety Act, since
+      // people do not separate them. Only with a work word: a fall in a shop or a road accident is about law not held for answers
+      const W = BANKS.safety, saf = W && W(q).open ? W(q).best : 0, wq = norm(q), away = (b, by) => !b || !b(q).open || saf >= b(q).best - (by || 0);
+      // an accident, a machine, a death at work or an inspector named outright: the labour bank must be clearly closer to keep the question
+      const plainly = /(\bosha\b|\bwcf\b|mashine|\bmachin|unsafe|usalama|\bajali|\w*umia\b|jeruhi|injur|accident|(fariki|amekufa|alikufa|\w*fia\b).*kazini|(died|killed) (at|on)|inspector|mkaguzi|wakaguzi|\bchoo\b|vyoo|toilet)/.test(wq);
+      const atWork = /(\bkazi(ni)?\b|\bajira|mwajiri|waajiri|\bbosi|\bboss|mfanyakazi|wafanyakazi|kibarua|vibarua|kiwanda|viwanda|karakana|ujenzi|mgodi|machimbo|ofisi|\bosha\b|\bwcf\b|mfuko wa fidia|\bmashine|\bmachines?\b|\bthe fund\b|\b(work|works|worker|workers|working|workplace|workshop|job|employer|employers|employee|employees|staff|factory|site|osha|mine|office)\b)/.test(wq);
+      if (/(\bbima (yangu |yake |yetu |ya )*(afya|gari)|(health|motor|car) insurance)/.test(wq) && !/(mwajiri|\bbosi|\bboss|employer)/.test(wq)) return ["not_held"];
+      if (!atWork && /(supermarket|\bmall\b|\bshop\b|shopping|dukani|sokoni|barabarani|mgahawa|restaurant)/.test(wq) && /(\w*umia\b|jeruhi|vunjika|injur|\bhurt\b|broke|slipped|anguka|gongwa)/.test(wq)) return ["accident"];
+      if (saf >= SETTINGS.bankOpen && atWork && !/(bima ya (afya|gari)|si (cha|vya|ya|la) kazini|health insurance|motor insurance)/.test(wq) && !t.includes("social") && away(BANK, plainly ? 0.15 : 0) && away(BANKS.debt) && away(BANKS.land) && away(BANKS.probate) && away(BANKS.family) && away(BANKS.disability))
+        return t.includes("labour") ? ["injury", "safety", "labour"] : ["injury", "safety"];
       // a lawyer named beside work ("do I need a lawyer at the CMA?") does not make it a question about the Advocates Act
       const lawyer = t.length === 2 && t.includes("labour") && t.includes("platform") && /\b(cma|usuluhishi|mwajiri|employer|labou?r)\b/.test(norm(q));
       if (BANK && (lawyer || t.every(x => WEAK.has(x))) && BANK(q).open && BANK(q).best >= SETTINGS.bankOpen) return ["labour"];
@@ -251,6 +261,18 @@
       const F = BANKS.family, fam = F && F(q).open ? F(q).best : 0, over = (b, by) => !b || !b(q).open || fam > b(q).best + by;
       // work stays with labour law, except a child at night, in a mine or in a home; a child's contract stays with contract law; a death
       // stays with inheritance, except a widow's freedom to remarry; mortgaging the home stays with land law, unless the couple is parting
+      // Disability (2026-12-29): close to the disability bank, the question is searched in the Persons with Disabilities Act, with labour law
+      // when it is about work. An injury at work or a pension stays with its own law. A driving licence, a tax or an attack is about law
+      // not held for answers, so it is referred
+      const H = BANKS.disability, dis = H && H(q).open ? H(q).best : 0, farther = b => !b || !b(q).open || dis >= b(q).best;
+      if (H && H(q).open && /(leseni ya (udereva|kuendesha gari|biashara)|business licen|driving|driver'?s? licen|\bkodi ya|\bushuru\b|msamaha wa kodi|\b(import|income|vehicle) (tax|dut)|\btax(es)?\b|customs duty|duty.free)/.test(norm(q))) return ["not_held"];
+      if (H && H(q).open && /(dhuru|shambuli|viungo vya|mganga|waganga|\bteka\b|wamteke|watamteka|\bkuua\b|wamuue|attack|\bkill|body parts|witch|hunted|kidnap)/.test(norm(q)) || (H && H(q).open && !(BANK && BANK(q).open) && /(tishi|\bthreat)/.test(norm(q)))) return ["crime"];
+      // a will, a divorce or a father's maintenance is that subject first, whoever asks; so is an eviction by a landlord
+      const other = /(wosia|\bwill\b(?= *$)|(make|write|sign|wrote|left|leave) (a|his|her|my) will|rithi|inherit|talaka|divorc|(baba|father|mume|husband).*(matunzo|matumizi|maintenance|child support)|(mwenye nyumba|landlord).*(fukuz|evict|kodi|\brent\b(?! to)))/.test(norm(q));
+      if (other && t.length > 1 && t.includes("disability")) t.splice(t.indexOf("disability"), 1);
+      if (other && t.length === 1 && t[0] === "disability") t.length = 0;
+      if (other && !t.length && H && H(q).open && /(wosia|\b(make|write|sign|wrote|left|leave) (a|his|her|my) will)/.test(norm(q))) return ["probate"];
+      if (!other && dis >= SETTINGS.bankOpen && !t.some(x => ["injury", "social", "accident", "goods"].includes(x)) && farther(P) && farther(F) && farther(BANKS.land) && farther(BANKS.debt)) return t.includes("labour") || (BANK && BANK(q).open) ? ["disability", "labour"] : ["disability"];
       const nq = norm(q), kidWork = /(mtoto|watoto|binti|child|\bgirl\b|\bboy\b|year old)/.test(nq) && /(usiku|\bnight\b|mgodi|migodi|machimbo|\bmin(e|es|ing)\b|house ?girl|mfanyakazi wa ndani|\b1[0-2] at night)/.test(nq);
       if (fam >= SETTINGS.bankOpen && !SHARE.test(nq) && (!t.includes("labour") || kidWork) && !(/(mkataba|contract)/.test(nq) && !/(ndoa|marri)/.test(nq)) && !(/(rehani|mortgag)/.test(nq) && !/(achana|talaka|divorc|separat)/.test(nq))
         && (!t.includes("probate") || /(rithiwa na|nirithi(we)?\b|kunirithi|remarry|marry again|olewa tena|marry (my|his|her))/.test(nq)) && over(P, 0) && (kidWork || over(BANK, 0)) && over(BANKS.land, 0) && over(BANKS.debt, 0)
@@ -303,7 +325,9 @@
     // such a question is referred, and no share is ever stated
     const SHARE = /(kiasi gani|kiasi kipi|sehemu gani|sehemu ngapi|\bfungu\b|asilimia|\brobo\b|\bthumni\b|\bpata nusu|napata nusu|anapata ngapi|wanapata ngapi|(napata|tunapata) nini|how much (?!time|longer)|what (share|portion|percentage|fraction)|(share|portion|percentage) (of|does|do|will|is)|how many shares|(one|an?) (half|third|quarter|sixth|eighth)|\b(equal|equally|twice as much|as much as)\b|\w*rithi (sawa|zaidi|mara mbili))/;
     // The bank that orders this question's sections, or null: its subject alone, or probate beside another subject when it is close
-    const bankFor = (q, topics) => BANKS.family && topics.length <= 2 && topics.every(x => x === "family" || x === "child") && topics.length ? BANKS.family
+    const bankFor = (q, topics) => topics.includes("injury") || topics.includes("safety") ? (BANKS.safety && BANKS.safety(q).best >= SETTINGS.bankOpen ? BANKS.safety : null)
+      : topics[0] === "disability" && BANKS.disability && BANKS.disability(q).best >= SETTINGS.bankOpen ? BANKS.disability
+      : BANKS.family && topics.length <= 2 && topics.every(x => x === "family" || x === "child") && topics.length ? BANKS.family
       : topics.length === 1 ? BANKS[topics[0]] || null
       : topics.includes("probate") && BANKS.probate && BANKS.probate(q).best >= SETTINGS.bankOpen ? BANKS.probate
       : topics.includes("debt") && !topics.includes("company") && BANKS.debt && BANKS.debt(q).open && BANKS.debt(q).best >= SETTINGS.bankOpen ? BANKS.debt : null;
