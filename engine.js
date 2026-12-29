@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 2062c94). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit ffeb838). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -203,18 +203,19 @@
     // in legal English, so "bosi kanitimua" shares no word with it; it shares many with the questions people ask about the same section.
     // Each question is reduced to ideas ("bosi", "mwajiri" and "employer" are one), pairs of ideas, words and four-letter pieces.
     // Search keys only: nothing in the bank is shown, quoted or cited, and the section's official text is still what answers
-    const BANK = (() => {
-      const src = data.glossary && data.glossary.questions; if (!src || !src.sections || !SETTINGS.bankW) return null;
+    const makeBank = src => {
+      if (!src || !src.sections || !SETTINGS.bankW) return null;
+      const plain = new Set(src.plain || ["BOSS"]);   // ideas nearly every question has: no pairs are made with them
       const ideas = (src.words || []).map(([n, r]) => [n, new RegExp(r, "u")]);
       const stop = new Set("je na ya wa za la cha vya kwa ni i a the to of my me is am are do does can will in on at it for and be if what how yangu wangu langu zangu mimi yake hii hiyo gani nini that this with when".split(" "));
       const feats = q => {
         const s = String(q).toLowerCase().replace(/[’`]/g, "'"), f = new Map(), add = (t, w) => { if (!(f.get(t) >= w)) f.set(t, w); };
         const on = ideas.filter(([, r]) => r.test(s)).map(([n]) => n).sort(); on.forEach(n => add("@" + n, 3));
-        const pair = on.filter(n => n !== "BOSS"); pair.forEach((a, i) => pair.slice(i + 1).forEach(b => add("@" + a + "+" + b, 1)));
+        const pair = on.filter(n => !plain.has(n)); pair.forEach((a, i) => pair.slice(i + 1).forEach(b => add("@" + a + "+" + b, 1)));
         (s.match(/[\p{L}\p{N}]+/gu) || []).forEach(w => { if (stop.has(w)) return; add("w" + w, 0.5); if (w.length > 4) for (let i = 0; i + 4 <= w.length; i++) add("g" + w.slice(i, i + 4), 0.2); });
         return f;
       };
-      const work = (ideas.find(([n]) => n === "WORK") || [0, /$^/])[1];
+      const open = (ideas.find(([n]) => n === (src.open || "WORK")) || [0, /$^/])[1];
       const rows = []; Object.keys(src.sections).forEach(k => { if (byKey.has(k)) src.sections[k].forEach(q => rows.push({ k, f: feats(q) })); });
       const df = new Map(); rows.forEach(r => r.f.forEach((w, t) => df.set(t, (df.get(t) || 0) + 1)));
       const vec = f => { const v = new Map(); let n = 0; f.forEach((w, t) => { const x = w * Math.log((rows.length + 1) / ((df.get(t) || 0) + 0.5)); v.set(t, x); n += x * x; }); n = Math.sqrt(n) || 1; v.forEach((x, t) => v.set(t, x / n)); return v; };
@@ -227,9 +228,11 @@
         const by = new Map(); rows.forEach((r, i) => { if (!by.has(r.k)) by.set(r.k, []); by.get(r.k).push(sim[i]); });
         const out = new Map(); let best = 0;
         by.forEach((a, k) => { a.sort((x, y) => y - x); const s = 0.6 * a[0] + 0.4 * ((a[0] + (a[1] || 0) + (a[2] || 0)) / 3); out.set(k, s); best = Math.max(best, s); });
-        lastQ = q; return last = { out, best, work: work.test(String(q).toLowerCase()) };
+        lastQ = q; return last = { out, best, open: open.test(String(q).toLowerCase()) };
       };
-    })();
+    };
+    const BANKS = {}; Object.keys((data.glossary && data.glossary.questions) || {}).forEach(t => { const b = makeBank(data.glossary.questions[t]); if (b) BANKS[t] = b; });
+    const BANK = BANKS.labour || null;
     // A question that names no subject ("nimeambiwa nisije tena") or only a company or a contract is a labour question when it has a work
     // word and is close to one in the bank; anything else keeps the subject its own words give it
     const WEAK = new Set(["company", "contract", "business", "procedure", "family"]);
@@ -237,11 +240,30 @@
       const t = detectTopics(q, { company: SETTINGS.companyGate });
       // a lawyer named beside work ("do I need a lawyer at the CMA?") does not make it a question about the Advocates Act
       const lawyer = t.length === 2 && t.includes("labour") && t.includes("platform") && /\b(cma|usuluhishi|mwajiri|employer|labou?r)\b/.test(norm(q));
-      return BANK && (lawyer || t.every(x => WEAK.has(x))) && BANK(q).work && BANK(q).best >= SETTINGS.bankOpen ? ["labour"] : t;
+      if (BANK && (lawyer || t.every(x => WEAK.has(x))) && BANK(q).open && BANK(q).best >= SETTINGS.bankOpen) return ["labour"];
+      // Inheritance (2026-12-29): a death or an estate in the question, close to the probate bank, makes it a probate question even where
+      // it names only land, a debt or a family member ("mume wangu amefariki, kiwanja ni chetu sote")
+      const P = BANKS.probate;
+      // "wametufukuza" after a death is an eviction, not a dismissal: labour law is left out unless a work word is there
+      if (P && t.length === 2 && t.includes("probate") && t.includes("labour") && BANK && !BANK(q).open) t.splice(t.indexOf("labour"), 1);
+      const near = P && P(q).open && P(q).best >= SETTINGS.bankOpen;
+      const side = t.every(x => WEAK.has(x) || BESIDE.has(x));
+      if (t.includes("probate") || (side && (near || (P && P(q).open && SHARE.test(norm(q)))))) {
+        if (SHARE.test(norm(q)) && !/(analipwa|kulipwa|anatoza|fidia|administrator (be |get )?(paid|charge)|\bfees?\b|\bdeni\b|\bmadeni\b|\bdebts?\b|mkopo|mikopo|\bloans?\b)/.test(norm(q))) return ["shares"];   // what an administrator is paid, or a debt, is not an heir's share
+        return t.includes("probate") ? t : t.every(x => WEAK.has(x)) ? ["probate"] : t.concat("probate");
+      }
+      return t;
     }
+    const BESIDE = new Set(["land", "debt", "child", "family"]);
+    // How much each heir gets is set by Islamic, customary or other succession law that we hold no official text of (P-INHERIT-SOURCE):
+    // such a question is referred, and no share is ever stated
+    const SHARE = /(kiasi gani|kiasi kipi|sehemu gani|sehemu ngapi|\bfungu\b|asilimia|\brobo\b|\bthumni\b|\bpata nusu|napata nusu|anapata ngapi|wanapata ngapi|(napata|tunapata) nini|how much (?!time|longer)|what (share|portion|percentage|fraction)|(share|portion|percentage) (of|does|do|will|is)|how many shares|(one|an?) (half|third|quarter|sixth|eighth)|\b(equal|equally|twice as much|as much as)\b|\w*rithi (sawa|zaidi|mara mbili))/;
+    // The bank that orders this question's sections, or null: its subject alone, or probate beside another subject when it is close
+    const bankFor = (q, topics) => topics.length === 1 ? BANKS[topics[0]] || null
+      : topics.includes("probate") && BANKS.probate && BANKS.probate(q).best >= SETTINGS.bankOpen ? BANKS.probate : null;
     // Choices (founder, 2026-12-29): when the two best sections score within askGap of each other, up to three are offered by an everyday
     // name, and the person picks. The pick comes back as opts.use and is answered like any other section, citation check included
-    const LABELS = (data.glossary && data.glossary.questions && data.glossary.questions.labels) || {};
+    const LABELS = Object.assign({}, ...Object.values((data.glossary && data.glossary.questions) || {}).map(b => b.labels || {}));
     function choicesFrom(q, hits) {
       const near = hits.filter(h => CITABLE.has(h.r.text_status));
       if (near.length < 2 || !SETTINGS.askGap || 1 - near[1].s / near[0].s >= SETTINGS.askGap) return null;
@@ -409,11 +431,11 @@
       }
       // Question bank (Run 48): for a labour question, the closeness of the bank's questions plus bankWords of the search above. A section the
       // word search missed may come in when the bank is at least bankMin close
-      const banked = !!BANK && !restrictTo && topics.length === 1 && topics[0] === "labour";
+      const bank = restrictTo ? null : bankFor(q, topics), banked = !!bank, inBank = new Set();
       if (banked) {
-        const b = BANK(q).out, top = Math.max(1e-9, ...hits.map(h => h.s)), seenKey = new Set(), key = r => r.law_id + "|" + r.section_ref;
+        const b = bank(q).out, top = Math.max(1e-9, ...hits.map(h => h.s)), seenKey = new Set(), key = r => r.law_id + "|" + r.section_ref;
         hits.forEach(h => { seenKey.add(key(h.r)); h.s = SETTINGS.bankWords * h.s / top + SETTINGS.bankW * (b.get(key(h.r)) || 0); });
-        b.forEach((s, k) => { if (s >= SETTINGS.bankMin && !seenKey.has(k)) hits.push({ r: byKey.get(k), raw: 0, s: SETTINGS.bankW * s }); });
+        b.forEach((s, k) => inBank.add(k)); b.forEach((s, k) => { if (s >= SETTINGS.bankMin && !seenKey.has(k)) hits.push({ r: byKey.get(k), raw: 0, s: SETTINGS.bankW * s }); });
       }
       hits = hits.sort((a, b) => b.s - a.s);
       // Heading re-order (Run 24): among the top k candidates only, less headW for every 0.01 that a section's heading is further in meaning
@@ -436,8 +458,8 @@
       hits = merged;
       let dropped = [];
       if (gated) {
-        dropped = hits.filter(h => !h.r.topics.some(t => topics.includes(t)));
-        hits = hits.filter(h => h.r.topics.some(t => topics.includes(t)));
+        const fits = h => h.r.topics.some(t => topics.includes(t)) || inBank.has(h.r.law_id + "|" + h.r.section_ref);
+        dropped = hits.filter(h => !fits(h)); hits = hits.filter(fits);
       }
       return { hits, topics, dropped, qv, choices: banked ? choicesFrom(q, hits) : null };
     }
@@ -484,6 +506,7 @@
     const MSG = {
       sw: {
         refer: "Siwezi kujibu hili kwa uhakika kutoka kwenye sheria nilizonazo.",
+        shares: "Sheria nilizonazo hazisemi kila mrithi anapata kiasi gani. Hilo linategemea kama kuna wosia, na sheria inayotumika kwa mirathi hiyo, kwa mfano ya kimila au ya Kiislamu.",
         nextRefer: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal).",
         nextReferLabour: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal), au afisa kazi wa eneo lako.",
         unknown: a => `Sijapata ${a} katika orodha ya sheria za Tanzania iliyothibitishwa. Sitakisia.`,
@@ -502,6 +525,7 @@
       },
       en: {
         refer: "I can't answer this reliably from the laws I hold.",
+        shares: "The laws I hold do not say how much each heir gets. That depends on whether there is a will, and on the law that applies to the estate, for example customary or Islamic law.",
         nextRefer: "Next step: speak to an advocate or a paralegal.",
         nextReferLabour: "Next step: speak to an advocate, a paralegal or your local labour officer.",
         unknown: a => `I could not find ${a} in the verified list of Tanzanian laws. I will not guess.`,
@@ -630,7 +654,7 @@
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
       Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named || !!lib }, enumerable: false });
-      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M.refer, next: referTo(q, t.lang) });
+      if (!citable.length) return finish(t, "refer_no_citable_source", { text: subjects(q)[0] === "shares" ? M.shares : M.refer, next: referTo(q, t.lang) });
       const card = compose(q, lang, citable[0], qv, citable, lib && opts.use.sub);
       const chk = checkCitations(card.answer, card.allowed);
       t.citations = chk.cites; t.problems = chk.problems;
