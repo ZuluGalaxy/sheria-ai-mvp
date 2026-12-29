@@ -62,7 +62,7 @@
     // The engine's trace, reduced to the public shape (docs/api_contract.md, "Ask")
     function shape(t, mode, trace) {
       const out = { api_version: API_VERSION, lang: t.lang, outcome: t.outcome, kind: KIND[t.outcome] || "referral", mode,
-        answer: null, message: null, citations: [], amendments: [], next_step: null, ai: null };
+        answer: null, message: null, citations: [], amendments: [], next_step: null, ai: null, choices: null };
       if (t.outcome === "answered" && t.card) {
         const c = t.card;
         const plain = c.ai ? { text: c.ai.text, source: "ai", status: "model wording, checked by code; not reviewed by an advocate" }
@@ -87,6 +87,8 @@
         out.message = t.text || "";
         out.next_step = { text: t.next || "", quote: null, citation: null };
       }
+      // Two sections scored almost the same: the screen asks which one is meant, and sends the pick back (never in AI mode, where the model chooses)
+      if (mode !== "ai" && t.outcome === "answered" && t.choices) out.choices = t.choices.map(c => { const [l, r] = c.section.split("|"); return { choice: c.section, law_id: l, section_ref: r, label: label(l, r), text_sw: c.sw, text_en: c.en }; });
       if (t.ai) {
         const a = t.ai.answer || {}, u = t.ai.understand || {};
         out.ai = { understand_used: !u.error, answer_used: a.used === true && a.primary !== "none",

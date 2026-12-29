@@ -188,3 +188,7 @@ select.rin { -webkit-appearance: auto; appearance: auto; }
 .card .pop.org p { font-size: 14px; line-height: 1.45; }
 .steps .pop.org { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .fold > svg { transition: none; } }
+/* Which topic is meant (founder, 29 Dec): one full-width button each */
+.picks { display: flex; flex-direction: column; gap: 8px; }
+.pick { width: 100%; min-height: 48px; border: 1px solid #C9DCD2; border-radius: 14px; background: #E4EFE9; color: var(--green2); padding: 10px 14px; font-size: 16px; line-height: 1.35; font-weight: 700; text-align: left; }
+.pick.none { background: #fff; border-color: #E3DCCB; color: var(--ink); font-weight: 500; }

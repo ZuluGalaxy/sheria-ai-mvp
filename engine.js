@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit b311949). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 5cd2539). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5 }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2 }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -238,6 +238,18 @@
       // a lawyer named beside work ("do I need a lawyer at the CMA?") does not make it a question about the Advocates Act
       const lawyer = t.length === 2 && t.includes("labour") && t.includes("platform") && /\b(cma|usuluhishi|mwajiri|employer|labou?r)\b/.test(norm(q));
       return BANK && (lawyer || t.every(x => WEAK.has(x))) && BANK(q).work && BANK(q).best >= SETTINGS.bankOpen ? ["labour"] : t;
+    }
+    // Choices (founder, 2026-12-29): when the two best sections score within askGap of each other, up to three are offered by an everyday
+    // name, and the person picks. The pick comes back as opts.use and is answered like any other section, citation check included
+    const LABELS = (data.glossary && data.glossary.questions && data.glossary.questions.labels) || {};
+    function choicesFrom(q, hits) {
+      const near = hits.filter(h => CITABLE.has(h.r.text_status));
+      if (near.length < 2 || !SETTINGS.askGap || 1 - near[1].s / near[0].s >= SETTINGS.askGap) return null;
+      // a situation rule that names the best section has settled it ("dismissed" with "how many days"): no need to ask
+      const top = near[0].r.law_id + "|" + near[0].r.section_ref;
+      if (situation(q).some(x => x.section === top)) return null;
+      const out = near.slice(0, 3).map(h => { const k = h.r.law_id + "|" + h.r.section_ref; return LABELS[k] ? { section: k, sw: LABELS[k].sw, en: LABELS[k].en } : null; });
+      return out[0] && out[1] ? out.filter(Boolean) : null;
     }
     function situation(q) {
       const s = norm(q), topics = subjects(q);
@@ -397,7 +409,8 @@
       }
       // Question bank (Run 48): for a labour question, the closeness of the bank's questions plus bankWords of the search above. A section the
       // word search missed may come in when the bank is at least bankMin close
-      if (BANK && !restrictTo && topics.length === 1 && topics[0] === "labour") {
+      const banked = !!BANK && !restrictTo && topics.length === 1 && topics[0] === "labour";
+      if (banked) {
         const b = BANK(q).out, top = Math.max(1e-9, ...hits.map(h => h.s)), seenKey = new Set(), key = r => r.law_id + "|" + r.section_ref;
         hits.forEach(h => { seenKey.add(key(h.r)); h.s = SETTINGS.bankWords * h.s / top + SETTINGS.bankW * (b.get(key(h.r)) || 0); });
         b.forEach((s, k) => { if (s >= SETTINGS.bankMin && !seenKey.has(k)) hits.push({ r: byKey.get(k), raw: 0, s: SETTINGS.bankW * s }); });
@@ -426,7 +439,7 @@
         dropped = hits.filter(h => !h.r.topics.some(t => topics.includes(t)));
         hits = hits.filter(h => h.r.topics.some(t => topics.includes(t)));
       }
-      return { hits, topics, dropped, qv };
+      return { hits, topics, dropped, qv, choices: banked ? choicesFrom(q, hits) : null };
     }
 
     // ---- Answer: quote the best subsection of the top section; numbers only ever come from the quoted text
@@ -598,14 +611,14 @@
       } else if (lib) {
         // The answer library (engine/library.js): the question matched a reviewed everyday answer, which names the section to quote
         ({ qv } = retrieve(q, expansions, new Set([lib.law_id])));
-        hits = [{ r: lib, s: 1, via: null }]; t.library = opts.use.id;
-        t.stages.push({ n: 3, name: "Retrieve", state: "pass", detail: { "Answer library": opts.use.id, "Retrieved": [`${lib.law_id} §${lib.section_ref} [${lib.text_status}] from the matched answer`] } });
+        hits = [{ r: lib, s: 1, via: null }]; if (opts.use.id !== "choice") t.library = opts.use.id;
+        t.stages.push({ n: 3, name: "Retrieve", state: "pass", detail: { [opts.use.id === "choice" ? "Chosen by the person" : "Answer library"]: opts.use.id === "choice" ? opts.use.section : opts.use.id, "Retrieved": [`${lib.law_id} §${lib.section_ref} [${lib.text_status}] from the matched answer`] } });
       } else {
         // A named law's own title matches its short-title section best ("Advocates Act ... fees" found s.1), so within that law
         // the search uses the rest of the question (Sprint 3)
         const qs = lawIds.size ? auths.slice().sort((x, y) => y.start - x.start).reduce((t, x) => t.slice(0, x.start) + " " + t.slice(x.end), q) : q;
         const res = retrieve(qs.trim() || q, expansions, lawIds.size ? lawIds : null, opts.k, opts.dense || (DENSE && DENSE(q)) || null,
-          opts.heads || (HEADS && HEADS(q)) || null); hits = res.hits; dropped = res.dropped; qv = res.qv;
+          opts.heads || (HEADS && HEADS(q)) || null); hits = res.hits; dropped = res.dropped; qv = res.qv; if (res.choices) t.choices = res.choices;
         const rlist = hits.map(h => `${h.r.law_id} §${h.r.section_ref} ${h.r.heading ? "(" + h.r.heading + ") " : ""}[${h.r.text_status}] ${h.s.toFixed(3)}${h.via ? " via " + h.via.law_id + " §" + h.via.section_ref : ""}`);
         const detail = { "Retrieved": rlist.length ? rlist : ["nothing above the minimum score"] };
         if (lawIds.size) detail["Limited to"] = [...lawIds].join(", ");

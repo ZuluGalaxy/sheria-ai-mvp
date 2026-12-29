@@ -10,6 +10,7 @@
       privacy: "Usiandike majina wala namba.",
       privacyFull: "Usiandike jina lako wala la mtu mwingine, namba ya simu, wala namba ya kitambulisho (NIDA, TIN). Eleza tu kilichotokea.",
       tag: "Majaribio · si ushauri wa kisheria", more: "Uliza swali jingine…", ruleShow: "Soma kanuni", ruleHide: "Ficha kanuni", again: "Swali Jipya", law: "Kifungu chote", lessLaw: "Ficha kifungu",
+      which: "Swali lako linahusu lipi kati ya haya?", none: "Hakuna kati ya haya", noneSay: "Sawa. Uliza tena kwa maneno mengine: eleza kilichotokea, na unachotaka kujua.",
       says: "inasema:", readSw: "Soma kwa Kiswahili", hideSw: "Soma kwa Kiingereza", check: "Maandishi yanasubiri ukaguzi", menu: "Menyu", help: "Msaada",
       mNew: "Swali Jipya", mHome: "Nyumbani", mAdvocate: "Ongea Na Wakili", mLaw: "Sheria", mLaws: "Sheria Na Kanuni", soon: "Inakuja", mTopics: "Mada",
       mTerms: "Masharti Na Sera Ya Faragha", mAbout: "Kuhusu Sheria A.I.",
@@ -39,6 +40,7 @@
       privacy: "Do not type names or numbers.",
       privacyFull: "Do not type your name or anyone else's, a phone number, or an ID number (NIDA, TIN). Just say what happened.",
       tag: "Test · not legal advice", more: "Ask another question…", ruleShow: "Read the rule", ruleHide: "Hide the rule", again: "New Question", law: "Full section", lessLaw: "Hide the section",
+      which: "Which of these is your question about?", none: "None of these", noneSay: "All right. Ask again in other words: say what happened and what you want to know.",
       says: "says:", check: "Text awaiting review", menu: "Menu", help: "Help",
       mNew: "New Question", mHome: "Home", mAdvocate: "Talk To An Advocate", mLaw: "Law", mLaws: "Laws And Regulations", soon: "Coming soon", mTopics: "Topics",
       mTerms: "Terms And Privacy Policy", mAbout: "About Sheria A.I.",
@@ -320,18 +322,32 @@
     var adv = el("button", "dark tap", t.advocate); adv.type = "button"; adv.addEventListener("click", function () { openSheet("advocate"); }); card.appendChild(adv);
     return botRow(card);
   }
-  function ask(q) {
+  // The founder's choice (29 Dec): two or three topics fit almost equally, so the person says which is meant. Buttons stay, so another can be opened
+  function choiceCard(r, q, t) {
+    var card = el("div", "bubble card"), list = el("div", "picks"), h = el("p", "direct", t.which); card.appendChild(h);
+    list.setAttribute("role", "group"); list.setAttribute("aria-label", t.which);
+    var add = function (text, cls, go) { var b = el("button", "pick tap" + cls, text); b.type = "button"; b.addEventListener("click", function () { $("msgs").appendChild(el("div", "user rise", text)); go(); }); list.appendChild(b); };
+    r.choices.forEach(function (c) { add(c["text_" + (r.lang === "en" ? "en" : "sw")], "", function () { ask(q, c.choice); }); });
+    add(t.none, " none", function () {
+      var no = el("div", "bubble card referral"), adv = el("button", "dark tap", t.advocate); no.appendChild(el("p", null, t.noneSay));
+      adv.type = "button"; adv.addEventListener("click", function () { openSheet("advocate"); }); no.appendChild(adv);
+      var row = botRow(no); $("msgs").appendChild(row); row.scrollIntoView({ block: "nearest" }); $("chat-ask").focus({ preventScroll: true });
+    });
+    card.appendChild(list); return botRow(card);
+  }
+  function ask(q, choice) {
     q = (q || "").trim();
     var t = T[lang];
     if (!q) { $("msgs").appendChild(botRow(el("div", "bubble", t.empty))); scrollEnd(); return; }
     if (q.length > 2000) { $("msgs").appendChild(botRow(el("div", "bubble", t.tooLong))); scrollEnd(); return; }
     var chips = $("chips"); if (chips) chips.remove();
-    $("msgs").appendChild(el("div", "user rise", q));
-    var r;
-    try { r = S.shape(E.run(q), "template", false); } catch (e) { r = { kind: "referral", lang: lang, message: t.failed, next_step: null }; }
+    if (!choice) $("msgs").appendChild(el("div", "user rise", q));
+    var r, opts = choice ? { use: { id: "choice", section: choice } } : undefined;
+    try { r = S.shape(E.run(q, opts), "template", false); } catch (e) { r = { kind: "referral", lang: lang, message: t.failed, next_step: null }; }
+    if (r.choices) { var pickRow = choiceCard(r, q, T[r.lang] || t); $("msgs").appendChild(pickRow); pickRow.scrollIntoView({ block: "nearest" }); return; }
     // A Kiswahili answer citing a law whose translations are not loaded yet: load that law's file, then shape again
     var need = swNeeded(r);
-    if (need.length) { loadSw(need, function () { try { r = S.shape(E.run(q), "template", false); } catch (e) { } render(r, t); }); return; }
+    if (need.length) { loadSw(need, function () { try { r = S.shape(E.run(q, opts), "template", false); } catch (e) { } render(r, t); }); return; }
     render(r, t);
   }
   var swLoaded = {};
