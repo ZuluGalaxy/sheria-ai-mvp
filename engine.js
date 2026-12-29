@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 6daa9a4). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 04b56ef). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -142,9 +142,9 @@
   // Kiswahili verb stems carry subject and tense prefixes ("nimefukuzwa", "ameniachisha"), so they match inside a word
   // Run 20: debt stems too ("nilikopa", "mkopo", "madeni", "nilidhamini")
   const INFIX = new Set(["bakwa", "fukuz", "achishw", "achish", "sitish", "ajiri", "deni", "kopa", "kopo", "kopesh", "dhamin",
-    "filis", "jeruhi", "meumia", "kaumia", "liumia", "yeumia", "gongwa"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
+    "ibiwa", "tapeli", "filis", "jeruhi", "meumia", "kaumia", "liumia", "yeumia", "gongwa"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
   const HURT = ["ajali", "jeraha", "majeraha", "jeruhi", "umejeruhi", "meumia", "kaumia", "liumia", "kuumia", "waumia", "yeumia", "kilema", "gongwa", "injur", "accident"];
-  const CRIME = ["bakwa", "ubakaji", "kubaka", "rape", "raped", "wizi", "aliiba", "ameiba", "polisi", "police", "arrested", "mauaji", "murder", "theft", "kulawiti", "alilawiti"];
+  const CRIME = ["bakwa", "ubakaji", "kubaka", "rape", "raped", "wizi", "aliiba", "ameiba", "polisi", "police", "arrested", "mauaji", "murder", "theft", "stolen", "robbed", "scammed", "kulawiti", "alilawiti", "ibiwa", "tapeli"];
   const wordHit = (words, w) => words.some(x => INFIX.has(w) ? x.includes(w) : x.startsWith(w));
   // Run 26: the company subject is a setting (companyGate). Built off because it answered real case R-059 (an evidence question from a
   // company suing a bank) from Cap. 212 s.291 instead of referring it; switched on by the founder on 2026-12-16, accepting that loss
@@ -255,7 +255,15 @@
       }
       // Land (2026-12-29): a house, plot or rent in the question, close to the land bank, makes it a land question even where "notisi" or
       // "kufukuzwa" reads as labour, or a loan as debt ("mwenye nyumba amenifukuza", "benki inauza nyumba yangu")
-      const L = BANKS.land;
+      const L = BANKS.land, D = BANKS.debt;
+      // Debt (2026-12-29): a loan, a guarantee, a cheque or a judgment for money, close to the debt bank, is searched across the debt laws
+      // together. Pay, a house and a company stay with their own law, unless a court or a debtor is named ("can the court take the debt from
+      // his salary?") and the debt bank is the closer one, or the company is a lender. Stolen or swindled money is a crime, not a debt
+      const suit = /(hukumu|mahakama|mdaiwa|\bcourt\b|judgment|debtor)/.test(norm(q)), closer = b => !b || D(q).best > b(q).best;
+      if (D && D(q).open && D(q).best >= SETTINGS.bankOpen && !/(ibiwa|tapeli|\bwizi\b|\bstole|scam|robbed)/.test(norm(q)) && !(t.includes("goods") && !t.includes("debt")) && !(t.includes("company") && !/(kampuni (ya|za) (mi?kopo|kukopesha)|(loan|lending|microfinance|finance) compan)/.test(norm(q)))
+        && !(L && L(q).open && L(q).best >= SETTINGS.bankOpen && !(suit && closer(L)))
+        && t.every(x => WEAK.has(x) || DEBTSIDE.has(x) || (x === "labour" && suit && closer(BANK)) || (x === "land" && suit && closer(L))))
+        return [...new Set(t.filter(x => x !== "labour" && x !== "land" && x !== "business" && x !== "company").concat("debt", "contract"))];
       // "dismissed from my job on a farm": work on land is labour when the labour bank is the closer one
       if (L && BANK && t.length === 2 && t.includes("labour") && t.includes("land") && BANK(q).open && BANK(q).best > L(q).best) return ["labour"];
       if (L && L(q).open && L(q).best >= SETTINGS.bankOpen && t.every(x => x === "land" || WEAK.has(x) || LANDSIDE.has(x) || (x === "labour" && !(BANK && BANK(q).open)))) return ["land"];
@@ -268,6 +276,7 @@
         && /(\b(ku|a|wa|ni|na|ana|wana|nina|ange)?(pang(a|e|isha|ishe|ishwa|ishiwa)|mpangisha|mpangishia|wapangisha)\b|\b(rent|rents|renting|lease|leases|leasing)\b)/.test(n)
         && /(\bje\b|naweza|anaweza|wanaweza|ruhusiwa|\bhalali\b|\b(can|may|could|allowed|legal|permitted)\b)/.test(n)
         && !/(wekez|invest|(landlord|mwenye nyumba( wangu)?) (is|ni)\b)/.test(n); };
+    const DEBTSIDE = new Set(["debt", "goods", "microfinance", "cooperative", "banking"]);
     const LANDSIDE = new Set(["debt", "goods", "banking"]);
     const BESIDE = new Set(["land", "debt", "child", "family"]);
     // How much each heir gets is set by Islamic, customary or other succession law that we hold no official text of (P-INHERIT-SOURCE):
@@ -275,7 +284,8 @@
     const SHARE = /(kiasi gani|kiasi kipi|sehemu gani|sehemu ngapi|\bfungu\b|asilimia|\brobo\b|\bthumni\b|\bpata nusu|napata nusu|anapata ngapi|wanapata ngapi|(napata|tunapata) nini|how much (?!time|longer)|what (share|portion|percentage|fraction)|(share|portion|percentage) (of|does|do|will|is)|how many shares|(one|an?) (half|third|quarter|sixth|eighth)|\b(equal|equally|twice as much|as much as)\b|\w*rithi (sawa|zaidi|mara mbili))/;
     // The bank that orders this question's sections, or null: its subject alone, or probate beside another subject when it is close
     const bankFor = (q, topics) => topics.length === 1 ? BANKS[topics[0]] || null
-      : topics.includes("probate") && BANKS.probate && BANKS.probate(q).best >= SETTINGS.bankOpen ? BANKS.probate : null;
+      : topics.includes("probate") && BANKS.probate && BANKS.probate(q).best >= SETTINGS.bankOpen ? BANKS.probate
+      : topics.includes("debt") && !topics.includes("company") && BANKS.debt && BANKS.debt(q).open && BANKS.debt(q).best >= SETTINGS.bankOpen ? BANKS.debt : null;
     // Choices (founder, 2026-12-29): when the two best sections score within askGap of each other, up to three are offered by an everyday
     // name, and the person picks. The pick comes back as opts.use and is answered like any other section, citation check included
     const LABELS = Object.assign({}, ...Object.values((data.glossary && data.glossary.questions) || {}).map(b => b.labels || {}));
