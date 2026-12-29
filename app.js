@@ -25,7 +25,7 @@
       soonTitle: "Sheria Na Kanuni", soonBody: ["Inakuja hivi karibuni: kusoma sheria, kanuni na matangazo kwa jina na kifungu."],
       notSure: "Sina uhakika wa kutosha kujibu hili, kwa hiyo sitabahatisha.",
       showLaw: "Maandishi ya sheria", hideLaw: "Ficha maandishi", official: "Maandishi rasmi ya sheria (Kiingereza)", trans: "Tafsiri ya Kiswahili ya kifungu hiki · Kiswahili translation of this section", transOfficial: "Toleo la Kiswahili la sheria hii · Kiswahili version of this law", officialEn: "Maandishi rasmi (Kiingereza):",
-      amended: "Imerekebishwa", draft: "Maelezo rahisi ni rasimu: yanasubiri ukaguzi wa wakili.", empty: "Andika swali lako kwanza.", tooLong: "Swali ni refu mno: tumia herufi zisizozidi 2,000.",
+      marriageAge: "Maandishi ya Sheria ya Ndoa niliyonayo huenda hayaonyeshi uamuzi wa mahakama kuhusu umri wa kuoa au kuolewa. Usiyategemee kumuoa au kumwozesha mtu aliye chini ya miaka 18.", amended: "Imerekebishwa", draft: "Maelezo rahisi ni rasimu: yanasubiri ukaguzi wa wakili.", empty: "Andika swali lako kwanza.", tooLong: "Swali ni refu mno: tumia herufi zisizozidi 2,000.",
       sheetBody: "Huduma ya kuongea na wakili haijaanza katika toleo hili la majaribio. Kwa sasa, wasiliana na wakili au msaidizi wa kisheria (paralegal) wa eneo lako.",
       cmaGo: "Hesabu muda wangu wa CMA", cmaTitle: "Muda wa CMA", stepOf: function (n) { return "Hatua " + n + " kati ya 2"; }, count: "Hesabu", pickDate: "Chagua tarehe kwanza.", pastDate: "Chagua tarehe ya leo au iliyopita.",
       lastDay: "Siku ya mwisho kuwasilisha CMA", lastWas: "Siku ya mwisho ilikuwa", nextStep: "Hatua inayofuata", ansFold: "Jibu: ", stepMark: "Rasimu, inasubiri wakili", advice: "Ushauri wa vitendo", basis: "Msingi wa sheria: ", allRule: "Soma kanuni yote", partRule: "Ficha kanuni yote", allSec: "Soma kifungu chote", partSec: "Ficha kifungu chote",
@@ -55,7 +55,7 @@
       soonTitle: "Laws And Regulations", soonBody: ["Coming soon: read laws, regulations and notices by title and section."],
       notSure: "I’m not sure enough to answer this, so I won’t guess.",
       showLaw: "The law’s text", hideLaw: "Hide the text", official: "The official text of the law", trans: "Kiswahili translation of this section", transOfficial: "Kiswahili version of this law", officialEn: "Official text:",
-      amended: "Amended", draft: "The plain explanation is a draft, awaiting an advocate's review.", empty: "Please type your question first.", tooLong: "The question is too long: use at most 2,000 characters.",
+      marriageAge: "The text of the Law of Marriage Act I hold may not show court decisions on the age of marriage. Do not rely on it to marry, or marry off, anyone under 18.", amended: "Amended", draft: "The plain explanation is a draft, awaiting an advocate's review.", empty: "Please type your question first.", tooLong: "The question is too long: use at most 2,000 characters.",
       sheetBody: "Talking to an advocate is not available in this test version yet. For now, contact an advocate or a paralegal near you.",
       cmaGo: "Work out my CMA deadline", cmaTitle: "CMA deadline", stepOf: function (n) { return "Step " + n + " of 2"; }, count: "Work it out", pickDate: "Pick a date first.", pastDate: "Pick today's date or an earlier one.",
       lastDay: "Last day to refer to the CMA", lastWas: "The last day was", nextStep: "Next step", ansFold: "Answer: ", stepMark: "Draft, awaiting an advocate", advice: "Practical advice", basis: "Based on: ", allRule: "Read the whole rule", partRule: "Hide the whole rule", allSec: "Read the whole section", partSec: "Hide the whole section",
@@ -231,6 +231,8 @@
       swBtn.setAttribute("aria-expanded", "false");
       law.appendChild(swBtn);
     }
+    // Issue 86: ss.13, 17, 38 and 148 of Cap. 29 rest on a marriage age that court decisions may have changed: the warning is always in view
+    if (r.citations.concat(r.next_step && r.next_step.citation ? [r.next_step.citation] : []).some(function (c) { return c.law_id === "tz-cap-29" && ["13", "17", "38", "148"].indexOf(String(c.section_ref)) >= 0; })) card.appendChild(el("p", "amend", t.marriageAge));
     // Amendment warnings stay in view: they change what the law says
     (r.amendments || []).forEach(function (m) { card.appendChild(el("p", "amend", t.amended + ": " + String(m.warning || m.label).replace(/^(Onyo|Warning):\s*/i, "")));
       // The amending law's own words stand beside the older text, never apart from it (with a guide, both are in the law's row; the warning stays in view): s.41 alone still says "not less than twelve months" (28 Dec)

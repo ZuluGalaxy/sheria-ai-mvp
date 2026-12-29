@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 7bd7a42). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 07a2024). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -246,6 +246,15 @@
       // Inheritance (2026-12-29): a death or an estate in the question, close to the probate bank, makes it a probate question even where
       // it names only land, a debt or a family member ("mume wangu amefariki, kiwanja ni chetu sote")
       const P = BANKS.probate;
+      // Marriage and children (2026-12-29): close to the family bank, the question is searched in the Law of Marriage Act and the Law of
+      // the Child Act together. A death keeps it with inheritance unless the family bank is clearly closer ("must I marry his brother?")
+      const F = BANKS.family, fam = F && F(q).open ? F(q).best : 0, over = (b, by) => !b || !b(q).open || fam > b(q).best + by;
+      // work stays with labour law, except a child at night, in a mine or in a home; a child's contract stays with contract law; a death
+      // stays with inheritance, except a widow's freedom to remarry; mortgaging the home stays with land law, unless the couple is parting
+      const nq = norm(q), kidWork = /(mtoto|watoto|binti|child|\bgirl\b|\bboy\b|year old)/.test(nq) && /(usiku|\bnight\b|mgodi|migodi|machimbo|\bmin(e|es|ing)\b|house ?girl|mfanyakazi wa ndani|\b1[0-2] at night)/.test(nq);
+      if (fam >= SETTINGS.bankOpen && !SHARE.test(nq) && (!t.includes("labour") || kidWork) && !(/(mkataba|contract)/.test(nq) && !/(ndoa|marri)/.test(nq)) && !(/(rehani|mortgag)/.test(nq) && !/(achana|talaka|divorc|separat)/.test(nq))
+        && (!t.includes("probate") || /(rithiwa na|nirithi(we)?\b|kunirithi|remarry|marry again|olewa tena|marry (my|his|her))/.test(nq)) && over(P, 0) && (kidWork || over(BANK, 0)) && over(BANKS.land, 0) && over(BANKS.debt, 0)
+        && t.every(x => WEAK.has(x) || BESIDE.has(x) || x === "probate" || x === "labour")) return ["family", "child"];
       // "wametufukuza" after a death is an eviction, not a dismissal: labour law is left out unless a work word is there
       if (P && t.length === 2 && t.includes("probate") && t.includes("labour") && BANK && !BANK(q).open) t.splice(t.indexOf("labour"), 1);
       const near = P && P(q).open && P(q).best >= SETTINGS.bankOpen;
@@ -275,11 +284,12 @@
     // Run 52: how old someone must be to marry is referred, never answered. Cap. 29 s.13 and s.17 as printed still allow it below 18,
     // and court decisions on that rule are not in the corpus. Adults' questions about marrying are answered as before
     const marriageAge = q => { const n = norm(q);
-      const wed = /\b(ku|ki|a|ana|ali|ame|ata|ni|nina|nili|u|una|wa|ana?we?za ku)?(olewa|olewe|oa|oe|ozwa|ozwe|ozesha|ozeshwa|ozeshe)\b|\b\w*(kumwoz|kumuoz|mwozesh|muozesh)\w*|\bmarry\b|\b(get|gets|getting|be|being|got|was) married\b|\bmarriage\b|\bndoa\b|\bbride\b/.test(n);
+      const wed = /\b(ku|kumu|kum|ki|a|ana|ali|ame|ata|ni|nina|nili|u|una|wa|ana?we?za ku)?(olewa|olewe|oa|oe|ozwa|ozwe|ozesha|ozeshwa|ozeshe)\b|\b\w*(kumwoz|kumuoz|mwozesh|muozesh)\w*|\bmarry\b|\b(get|gets|getting|be|being|got|was) married\b|\bmarriage\b|\bndoa\b|\bbride\b/.test(n);
       if (!wed) return false;
       if (/\b(umri|underage|under age|minimum age|legal age|marriage age|marriageable|age (of|for|to|at)|how old|what age|which age|child marriage|child bride|early marriage|forced marriage of a child)\b|utotoni|\bmarry(ing)? off\b/.test(n) && !/(matunzo|maintenance|custody|umri wa mtoto)/.test(n)) return true;
-      const young = /\b(ana|nina|wa|mwenye|una|akiwa|akiwa na|nikiwa na|ni) (umri wa )?miaka (9|1[0-7])\b/.test(n) || /\b(9|1[0-7])[- ]?(years?|yrs?)([- ]old)?\b/.test(n) || /\b(am|is|aged|at|turned) (9|1[0-7])\b/.test(n);
-      const act = /(olewa|olewe|\bkuoa\b|\banaoa\b|ozwa|ozesh|\bmarry\b|\b(get|gets|getting|be|being) married\b)/.test(n);
+      const young = /\b(ana|nina|wa|mwenye|una|akiwa|akiwa na|nikiwa na|ni) (umri wa )?miaka (9|1[0-7])\b/.test(n) || /\b(9|1[0-7])[- ]?(years?|yrs?)([- ]old)?\b/.test(n) || /\b(am|is|aged|at|of|turned) (9|1[0-7])\b/.test(n);
+      const act = /(olewa|olewe|\bku(mu|m|wa)?oa\b|\banaoa\b|ozwa|ozesh|\bmarry\b|\b(get|gets|getting|be|being) married\b)/.test(n);
+      if (young && /\b(msichana|binti|mtoto|mvulana|kijana|girl|boy|child|marriage at)\b/.test(n) && /(halali|kosa|ruhusiwa|valid|legal|crime|offen[cs]e|allowed)/.test(n)) return true;
       return act && (young || /\b(mwanafunzi|mtoto wa (shule|kike)|mtoto (anaweza|kuolewa|aolewe|wangu kuolewa)|schoolgirl|minor|child (can|be|get|to) )/.test(n)); };
     const foreignLease = q => { const n = norm(q);
       return /(\bmgeni\b|\bwageni\b|raia wa kigeni|raia wa nje|\b(asiye|wasio|si|sio) raia|\bforeign(er|ers| national| nationals| citizen| citizens)\b|\bnon ?-?citizens?\b|not a citizen|\bexpats?\b)/.test(n)
@@ -293,7 +303,8 @@
     // such a question is referred, and no share is ever stated
     const SHARE = /(kiasi gani|kiasi kipi|sehemu gani|sehemu ngapi|\bfungu\b|asilimia|\brobo\b|\bthumni\b|\bpata nusu|napata nusu|anapata ngapi|wanapata ngapi|(napata|tunapata) nini|how much (?!time|longer)|what (share|portion|percentage|fraction)|(share|portion|percentage) (of|does|do|will|is)|how many shares|(one|an?) (half|third|quarter|sixth|eighth)|\b(equal|equally|twice as much|as much as)\b|\w*rithi (sawa|zaidi|mara mbili))/;
     // The bank that orders this question's sections, or null: its subject alone, or probate beside another subject when it is close
-    const bankFor = (q, topics) => topics.length === 1 ? BANKS[topics[0]] || null
+    const bankFor = (q, topics) => BANKS.family && topics.length <= 2 && topics.every(x => x === "family" || x === "child") && topics.length ? BANKS.family
+      : topics.length === 1 ? BANKS[topics[0]] || null
       : topics.includes("probate") && BANKS.probate && BANKS.probate(q).best >= SETTINGS.bankOpen ? BANKS.probate
       : topics.includes("debt") && !topics.includes("company") && BANKS.debt && BANKS.debt(q).open && BANKS.debt(q).best >= SETTINGS.bankOpen ? BANKS.debt : null;
     // Choices (founder, 2026-12-29): when the two best sections score within askGap of each other, up to three are offered by an everyday
@@ -541,6 +552,7 @@
     const MSG = {
       sw: {
         refer: "Siwezi kujibu hili kwa uhakika kutoka kwenye sheria nilizonazo.",
+        marriage_age: "Siwezi kusema kwa uhakika umri unaoruhusiwa wa kuoa au kuolewa. Maandishi ya Sheria ya Ndoa niliyonayo huenda hayaonyeshi uamuzi wa mahakama kuhusu umri huu. Usiyategemee kumuoa au kumwozesha mtu aliye chini ya miaka 18. Kwa Sheria ya Mtoto, mtu aliye chini ya miaka 18 ni mtoto. Muulize wakili au msaidizi wa kisheria. Kama mtoto analazimishwa kuoa au kuolewa, toa taarifa haraka kwa afisa ustawi wa jamii wa halmashauri au polisi.",
         foreign_lease: "Siwezi kusema kwa uhakika kama mtu asiye raia anaweza kupanga nyumba ya kuishi. Sheria nilizonazo zinaweka masharti kuhusu ardhi kwa wasio raia, na haziko wazi kama masharti hayo yanahusu upangaji wa kawaida. Muulize wakili kabla ya kusaini mkataba.",
         shares: "Sheria nilizonazo hazisemi kila mrithi anapata kiasi gani. Hilo linategemea kama kuna wosia, na sheria inayotumika kwa mirathi hiyo, kwa mfano ya kimila au ya Kiislamu.",
         nextRefer: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal).",
@@ -561,6 +573,7 @@
       },
       en: {
         refer: "I can't answer this reliably from the laws I hold.",
+        marriage_age: "I cannot say for certain how old a person must be to marry. The text of the Law of Marriage Act I hold may not show court decisions on this age. Do not rely on it to marry, or marry off, anyone under 18. Under the Law of the Child Act, a person below 18 is a child. Ask an advocate or a paralegal. If a child is being forced to marry, report it quickly to the council's social welfare officer or the police.",
         foreign_lease: "I cannot say for certain whether a non-citizen can rent a home. The laws I hold set conditions on land for non-citizens, and it is not clear whether those conditions cover ordinary renting. Ask an advocate before signing a lease.",
         shares: "The laws I hold do not say how much each heir gets. That depends on whether there is a will, and on the law that applies to the estate, for example customary or Islamic law.",
         nextRefer: "Next step: speak to an advocate or a paralegal.",
@@ -691,7 +704,9 @@
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
       Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named || !!lib }, enumerable: false });
-      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M[{ shares: "shares", foreign_lease: "foreign_lease" }[subjects(q)[0]] || "refer"], next: referTo(q, t.lang) });
+      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M[{ shares: "shares", foreign_lease: "foreign_lease", marriage_age: "marriage_age" }[subjects(q)[0]] || "refer"], next: referTo(q, t.lang) });
+      // Marriage age (issue 86): whatever the wording, an answer that would open on Cap. 29 s.13 or s.148 is referred with the same message
+      if (citable[0].law_id === "tz-cap-29" && ["13", "148"].includes(citable[0].section_ref)) return finish(t, "refer_no_citable_source", { text: M.marriage_age, next: referTo(q, t.lang) });
       const card = compose(q, lang, citable[0], qv, citable, lib && opts.use.sub);
       const chk = checkCitations(card.answer, card.allowed);
       t.citations = chk.cites; t.problems = chk.problems;
