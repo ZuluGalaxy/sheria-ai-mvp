@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit ffeb838). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 6daa9a4). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -237,6 +237,7 @@
     // word and is close to one in the bank; anything else keeps the subject its own words give it
     const WEAK = new Set(["company", "contract", "business", "procedure", "family"]);
     function subjects(q) {
+      if (foreignLease(q)) return ["foreign_lease"];
       const t = detectTopics(q, { company: SETTINGS.companyGate });
       // a lawyer named beside work ("do I need a lawyer at the CMA?") does not make it a question about the Advocates Act
       const lawyer = t.length === 2 && t.includes("labour") && t.includes("platform") && /\b(cma|usuluhishi|mwajiri|employer|labou?r)\b/.test(norm(q));
@@ -252,8 +253,22 @@
         if (SHARE.test(norm(q)) && !/(analipwa|kulipwa|anatoza|fidia|administrator (be |get )?(paid|charge)|\bfees?\b|\bdeni\b|\bmadeni\b|\bdebts?\b|mkopo|mikopo|\bloans?\b)/.test(norm(q))) return ["shares"];   // what an administrator is paid, or a debt, is not an heir's share
         return t.includes("probate") ? t : t.every(x => WEAK.has(x)) ? ["probate"] : t.concat("probate");
       }
+      // Land (2026-12-29): a house, plot or rent in the question, close to the land bank, makes it a land question even where "notisi" or
+      // "kufukuzwa" reads as labour, or a loan as debt ("mwenye nyumba amenifukuza", "benki inauza nyumba yangu")
+      const L = BANKS.land;
+      // "dismissed from my job on a farm": work on land is labour when the labour bank is the closer one
+      if (L && BANK && t.length === 2 && t.includes("labour") && t.includes("land") && BANK(q).open && BANK(q).best > L(q).best) return ["labour"];
+      if (L && L(q).open && L(q).best >= SETTINGS.bankOpen && t.every(x => x === "land" || WEAK.has(x) || LANDSIDE.has(x) || (x === "labour" && !(BANK && BANK(q).open)))) return ["land"];
       return t;
     }
+    // Whether a non-citizen may rent a home is open: Cap. 113 s.19(2)(b), read literally, allows a lease only for approved investment.
+    // Both AI legal editors' check, 2026-12-29: refer it, never say yes or no. A lease for investment is answered from ss.19 and 20.
+    const foreignLease = q => { const n = norm(q);
+      return /(\bmgeni\b|\bwageni\b|raia wa kigeni|raia wa nje|\b(asiye|wasio|si|sio) raia|\bforeign(er|ers| national| nationals| citizen| citizens)\b|\bnon ?-?citizens?\b|not a citizen|\bexpats?\b)/.test(n)
+        && /(\b(ku|a|wa|ni|na|ana|wana|nina|ange)?(pang(a|e|isha|ishe|ishwa|ishiwa)|mpangisha|mpangishia|wapangisha)\b|\b(rent|rents|renting|lease|leases|leasing)\b)/.test(n)
+        && /(\bje\b|naweza|anaweza|wanaweza|ruhusiwa|\bhalali\b|\b(can|may|could|allowed|legal|permitted)\b)/.test(n)
+        && !/(wekez|invest|(landlord|mwenye nyumba( wangu)?) (is|ni)\b)/.test(n); };
+    const LANDSIDE = new Set(["debt", "goods", "banking"]);
     const BESIDE = new Set(["land", "debt", "child", "family"]);
     // How much each heir gets is set by Islamic, customary or other succession law that we hold no official text of (P-INHERIT-SOURCE):
     // such a question is referred, and no share is ever stated
@@ -506,6 +521,7 @@
     const MSG = {
       sw: {
         refer: "Siwezi kujibu hili kwa uhakika kutoka kwenye sheria nilizonazo.",
+        foreign_lease: "Siwezi kusema kwa uhakika kama mtu asiye raia anaweza kupanga nyumba ya kuishi. Sheria nilizonazo zinaweka masharti kuhusu ardhi kwa wasio raia, na haziko wazi kama masharti hayo yanahusu upangaji wa kawaida. Muulize wakili kabla ya kusaini mkataba.",
         shares: "Sheria nilizonazo hazisemi kila mrithi anapata kiasi gani. Hilo linategemea kama kuna wosia, na sheria inayotumika kwa mirathi hiyo, kwa mfano ya kimila au ya Kiislamu.",
         nextRefer: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal).",
         nextReferLabour: "Hatua inayofuata: ongea na wakili au msaidizi wa kisheria (paralegal), au afisa kazi wa eneo lako.",
@@ -525,6 +541,7 @@
       },
       en: {
         refer: "I can't answer this reliably from the laws I hold.",
+        foreign_lease: "I cannot say for certain whether a non-citizen can rent a home. The laws I hold set conditions on land for non-citizens, and it is not clear whether those conditions cover ordinary renting. Ask an advocate before signing a lease.",
         shares: "The laws I hold do not say how much each heir gets. That depends on whether there is a will, and on the law that applies to the estate, for example customary or Islamic law.",
         nextRefer: "Next step: speak to an advocate or a paralegal.",
         nextReferLabour: "Next step: speak to an advocate, a paralegal or your local labour officer.",
@@ -654,7 +671,7 @@
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
       Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named || !!lib }, enumerable: false });
-      if (!citable.length) return finish(t, "refer_no_citable_source", { text: subjects(q)[0] === "shares" ? M.shares : M.refer, next: referTo(q, t.lang) });
+      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M[{ shares: "shares", foreign_lease: "foreign_lease" }[subjects(q)[0]] || "refer"], next: referTo(q, t.lang) });
       const card = compose(q, lang, citable[0], qv, citable, lib && opts.use.sub);
       const chk = checkCitations(card.answer, card.allowed);
       t.citations = chk.cites; t.problems = chk.problems;
