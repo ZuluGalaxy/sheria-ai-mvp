@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 5057dc3). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit b311949). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6 }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5 }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -199,8 +199,48 @@
     // the question and no other payment (overtime, leave, severance) is named, so a debt or rent question with "hanilipi" is untouched;
     // the search terms differ while the job lasts and once it has ended
     const SITUATIONS = (data.glossary && data.glossary.situations) || [];
+    // Question bank (Run 48): everyday questions written for each labour section, compared with the person's question. The official text is
+    // in legal English, so "bosi kanitimua" shares no word with it; it shares many with the questions people ask about the same section.
+    // Each question is reduced to ideas ("bosi", "mwajiri" and "employer" are one), pairs of ideas, words and four-letter pieces.
+    // Search keys only: nothing in the bank is shown, quoted or cited, and the section's official text is still what answers
+    const BANK = (() => {
+      const src = data.glossary && data.glossary.questions; if (!src || !src.sections || !SETTINGS.bankW) return null;
+      const ideas = (src.words || []).map(([n, r]) => [n, new RegExp(r, "u")]);
+      const stop = new Set("je na ya wa za la cha vya kwa ni i a the to of my me is am are do does can will in on at it for and be if what how yangu wangu langu zangu mimi yake hii hiyo gani nini that this with when".split(" "));
+      const feats = q => {
+        const s = String(q).toLowerCase().replace(/[’`]/g, "'"), f = new Map(), add = (t, w) => { if (!(f.get(t) >= w)) f.set(t, w); };
+        const on = ideas.filter(([, r]) => r.test(s)).map(([n]) => n).sort(); on.forEach(n => add("@" + n, 3));
+        const pair = on.filter(n => n !== "BOSS"); pair.forEach((a, i) => pair.slice(i + 1).forEach(b => add("@" + a + "+" + b, 1)));
+        (s.match(/[\p{L}\p{N}]+/gu) || []).forEach(w => { if (stop.has(w)) return; add("w" + w, 0.5); if (w.length > 4) for (let i = 0; i + 4 <= w.length; i++) add("g" + w.slice(i, i + 4), 0.2); });
+        return f;
+      };
+      const work = (ideas.find(([n]) => n === "WORK") || [0, /$^/])[1];
+      const rows = []; Object.keys(src.sections).forEach(k => { if (byKey.has(k)) src.sections[k].forEach(q => rows.push({ k, f: feats(q) })); });
+      const df = new Map(); rows.forEach(r => r.f.forEach((w, t) => df.set(t, (df.get(t) || 0) + 1)));
+      const vec = f => { const v = new Map(); let n = 0; f.forEach((w, t) => { const x = w * Math.log((rows.length + 1) / ((df.get(t) || 0) + 0.5)); v.set(t, x); n += x * x; }); n = Math.sqrt(n) || 1; v.forEach((x, t) => v.set(t, x / n)); return v; };
+      const post = new Map(); rows.forEach((r, i) => vec(r.f).forEach((x, t) => { if (!post.has(t)) post.set(t, []); post.get(t).push([i, x]); }));
+      let lastQ = null, last = null;
+      // A section's score: 60% its closest question, 40% the average of its closest three
+      return q => {
+        if (q === lastQ) return last;
+        const sim = new Float64Array(rows.length); vec(feats(q)).forEach((x, t) => (post.get(t) || []).forEach(([i, y]) => { sim[i] += x * y; }));
+        const by = new Map(); rows.forEach((r, i) => { if (!by.has(r.k)) by.set(r.k, []); by.get(r.k).push(sim[i]); });
+        const out = new Map(); let best = 0;
+        by.forEach((a, k) => { a.sort((x, y) => y - x); const s = 0.6 * a[0] + 0.4 * ((a[0] + (a[1] || 0) + (a[2] || 0)) / 3); out.set(k, s); best = Math.max(best, s); });
+        lastQ = q; return last = { out, best, work: work.test(String(q).toLowerCase()) };
+      };
+    })();
+    // A question that names no subject ("nimeambiwa nisije tena") or only a company or a contract is a labour question when it has a work
+    // word and is close to one in the bank; anything else keeps the subject its own words give it
+    const WEAK = new Set(["company", "contract", "business", "procedure", "family"]);
+    function subjects(q) {
+      const t = detectTopics(q, { company: SETTINGS.companyGate });
+      // a lawyer named beside work ("do I need a lawyer at the CMA?") does not make it a question about the Advocates Act
+      const lawyer = t.length === 2 && t.includes("labour") && t.includes("platform") && /\b(cma|usuluhishi|mwajiri|employer|labou?r)\b/.test(norm(q));
+      return BANK && (lawyer || t.every(x => WEAK.has(x))) && BANK(q).work && BANK(q).best >= SETTINGS.bankOpen ? ["labour"] : t;
+    }
     function situation(q) {
-      const s = norm(q), topics = detectTopics(q, { company: SETTINGS.companyGate });
+      const s = norm(q), topics = subjects(q);
       // (Run 47: "need" lists groups that must each be met too, so "dismissed" with "how many days" is one situation and "dismissed" alone is not)
       return SITUATIONS.filter(x => topics.length === 1 && topics[0] === x.topic && x.any.some(w => s.includes(w)) && (x.need || []).every(g => g.some(w => s.includes(w))) && !x.not.some(w => s.includes(w)))
         .map(x => { const over = (x.ended || []).some(w => s.includes(w)); return { sw: x.name + (over ? " (job ended)" : ""), en: over ? x.en_ended : x.en, section: x.section || null }; });
@@ -335,7 +375,7 @@
       // A law named in the question decides the subject; otherwise the subject words in the question do (Sprint 3: a question
       // naming the Personal Data Protection Act and mentioning employees was searched in labour law only, and found nothing)
       const named = restrictTo ? [...new Set(CORPUS.filter(r => restrictTo.has(r.law_id)).flatMap(r => r.topics))] : [];
-      const topics = named.length ? named : detectTopics(q, { company: SETTINGS.companyGate }), gated = SETTINGS.topicGate && topics.length > 0, idx = indexFor(gated ? topics : []);
+      const topics = named.length ? named : subjects(q), gated = SETTINGS.topicGate && topics.length > 0, idx = indexFor(gated ? topics : []);
       const qv = idx.vec([...grams(tokens(q)), ...[...new Set(expansions.flatMap(e => e.en))].flatMap(t => grams(tokens(t)))]);
       qv.index = idx;   // the subsection chosen for the quote is scored with the same word weights
       let pool = idx.ids.map(i => ({ r: CORPUS[i], i }));
@@ -354,6 +394,13 @@
       if (dense && SETTINGS.denseW > 0 && hits.length) {
         const dmax = Math.max(...Object.values(dense)), top = Math.max(...hits.map(h => h.s));
         hits.forEach(h => { const d = dense[h.r.law_id + "|" + h.r.section_ref]; h.s = h.s / top - SETTINGS.denseW * 100 * (dmax - (d == null ? dmax - 0.1 : d)); });
+      }
+      // Question bank (Run 48): for a labour question, the closeness of the bank's questions plus bankWords of the search above. A section the
+      // word search missed may come in when the bank is at least bankMin close
+      if (BANK && !restrictTo && topics.length === 1 && topics[0] === "labour") {
+        const b = BANK(q).out, top = Math.max(1e-9, ...hits.map(h => h.s)), seenKey = new Set(), key = r => r.law_id + "|" + r.section_ref;
+        hits.forEach(h => { seenKey.add(key(h.r)); h.s = SETTINGS.bankWords * h.s / top + SETTINGS.bankW * (b.get(key(h.r)) || 0); });
+        b.forEach((s, k) => { if (s >= SETTINGS.bankMin && !seenKey.has(k)) hits.push({ r: byKey.get(k), raw: 0, s: SETTINGS.bankW * s }); });
       }
       hits = hits.sort((a, b) => b.s - a.s);
       // Heading re-order (Run 24): among the top k candidates only, less headW for every 0.01 that a section's heading is further in meaning
@@ -419,7 +466,7 @@
     // Issue #59: a labour officer, a trade union and the CMA are named only for labour matters: the quoted section is labour law or,
     // when nothing is quoted, the question is about work. Everyone else is sent to an advocate or a paralegal
     const isLabour = r => (r.topics || []).includes("labour");
-    const referTo = (q, lang) => detectTopics(q, { company: SETTINGS.companyGate }).includes("labour") ? MSG[lang].nextReferLabour : MSG[lang].nextRefer;
+    const referTo = (q, lang) => subjects(q).includes("labour") ? MSG[lang].nextReferLabour : MSG[lang].nextRefer;
 
     const MSG = {
       sw: {
@@ -511,7 +558,7 @@
       const lang = detectLang(q), M = MSG[lang];
       const t = { question: q, lang, stages: [] };
       const auths = extractAuthorities(q).map(resolve);
-      const refs = extractSectionRefs(q), expansions = expand(q), topics = detectTopics(q, { company: SETTINGS.companyGate });
+      const refs = extractSectionRefs(q), expansions = expand(q), topics = subjects(q);
       if (opts.terms && opts.terms.length) expansions.push({ sw: "(AI Understand)", en: opts.terms });
       t.stages.push({ n: 1, name: "Understand", state: "info", detail: {
         "Language": lang === "sw" ? "Kiswahili" : "English",
