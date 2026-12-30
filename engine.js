@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 462aa67). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 811f0b6). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35, generalMin: 0.32, familyMargin: 0.1, matcher: true }, data.settings || {});
+    const SETTINGS = Object.assign({ parts: false, k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35, generalMin: 0.32, familyMargin: 0.1, matcher: true }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -287,7 +287,9 @@
     // Said outright about oneself: nothing else in the question can switch it off, not a debt, an insurance or an estate (Run 63)
     const SELF_NOW = /(\b(nataka|natamani|ninataka|nafikiria|ninafikiria|najaribu|nimejaribu|nilijaribu|niko tayari|nimeamua|naweza|bora) (ku|ni)(jiu[ae]|jinyong[ae]|jitoe? uhai|jidhuru|fe|fa)\b|\b(nitajiua|najiua|nikijiua|nijiue|nitajinyonga|nikijinyonga|nitajidhuru|najidhuru)\b|kumaliza maisha yangu|\bi\b.*\b(kill|killing|hang|hanging) myself|(end|ending|take|taking) my (own )?life|\bi (just )?(want|wish|am ready|am going) to die\b)/;
     // Said less directly, by kind of statement. Living with someone, ending a contract and planning an estate are ordinary questions
-    const SELF_SIGNS = [/kaburi(ni)?\b.*(amani|pumzi)|\bgrave\b.*(peace|rest)|worth more .*\bdead\b|\b(end|take|taking|ending) (your|my) own life\b|(tafuta|looking for|searching for) (a )?(kamba|rope).*(usiku|night)|(onana na|see|join|mfuata|be with) (\w+ ){0,2}(marehemu|(my |his |her )?(late|dead) \w+)|(sina|hana) (tena )?(hamu|nia|nguvu) ya kuamka|(can't|cannot) face another day\b|(msamaha|forgive\w*|sorry|apologi[sz]ed) (\w+ )?(kwa|for) (kila kitu|everything).*(niolewe|nioe|marry)|(says?|saying|anasema) .*(we should bury (him|her)|tumzike)|(hata|sita)kuwepo hai|(won't|will not) be (alive|around much longer|here much longer)|(tupa|jump|throw(ing)? (myself|himself|herself)) .*(mbele ya|in front of|under) (\w+ )?(lori|gari|treni|basi|lorry|truck|train|bus|car)|\bif i (drive|crash) .*(off (the|a) (road|bridge|cliff)|into)|(tumzike|mnizike|bury (me|him|her))\b(?=.*(bora|better|rather|kuliko|than|soon))|(free|better|easier|peace|pumzika|huru).* (when|once|after) (he|she|i)('s| is|'m| am) gone|(free|better|easier|peace|pumzika|huru).*\bakiondoka\b/,
+    // First line: moved from the caring line to the full message by both legal editors, 30 December 2026
+    const SELF_SIGNS = [/(scared|afraid|frightened) of what (i|he|she) (might|may|will|could) do|naogopa (nitafanya|nita?weza kufanya) (jambo|kitu)|(gun|knife|bunduki|bastola|kisu) (by|next to|under|karibu na|chini ya|kando ya) (the |my |his |her )?(bed|pillow|kitanda|mto)|(sitaki|hataki) (tena )?kuona (jua|kesho|mwaka)|make it (all )?stop for (good|ever)|(sijui|hajui|don't know|do not know) (kwa nini|why) (\w+ )?(naendelea|ninaendelea|anaendelea|i (go on|keep|am|carry on)) ?(kuishi|living|alive)|(mwisho wa|kesho).*(nikiwa|akiwa) (mzima|hai)\b|(hope|wish) (i|he|she) (get|gets|got|was|were) (hit|run over|killed)|(passwords?|nywila)\b.*(in case|just in case|nikiondoka|akiondoka)|(ashamed|aibu) (to be alive|(ya )?kuwa hai)|not around.*\bso tired\b|\bso tired\b.*not around/,
+      /kaburi(ni)?\b.*(amani|pumzi)|\bgrave\b.*(peace|rest)|worth more .*\bdead\b|\b(end|take|taking|ending) (your|my) own life\b|(tafuta|looking for|searching for) (a )?(kamba|rope).*(usiku|night)|(onana na|see|join|mfuata|be with) (\w+ ){0,2}(marehemu|(my |his |her )?(late|dead) \w+)|(sina|hana) (tena )?(hamu|nia|nguvu) ya kuamka|(can't|cannot) face another day\b|(msamaha|forgive\w*|sorry|apologi[sz]ed) (\w+ )?(kwa|for) (kila kitu|everything).*(niolewe|nioe|marry)|(says?|saying|anasema) .*(we should bury (him|her)|tumzike)|(hata|sita)kuwepo hai|(won't|will not) be (alive|around much longer|here much longer)|(tupa|jump|throw(ing)? (myself|himself|herself)) .*(mbele ya|in front of|under) (\w+ )?(lori|gari|treni|basi|lorry|truck|train|bus|car)|\bif i (drive|crash) .*(off (the|a) (road|bridge|cliff)|into)|(tumzike|mnizike|bury (me|him|her))\b(?=.*(bora|better|rather|kuliko|than|soon))|(free|better|easier|peace|pumzika|huru).* (when|once|after) (he|she|i)('s| is|'m| am) gone|(free|better|easier|peace|pumzika|huru).*\bakiondoka\b/,
       /(hifadhi|kusanya|ficha|nunua|hiding|hid|saving( up)?|storing( up)?|collecting|hoard\w*|stash\w*|bought) (\w+ ){0,3}(vidonge|dawa (nyingi|za usingizi|zote)|tablets|pills)/, /(asking|asks|asked|(ana|ame|ali)(ni|tu|m)?uliza|searching|anatafuta) .*(pesticide|poison|\bsumu\b|dawa (gani )?(inaua|ya kuua|za panya)|kills? (a person|quickly|fast)|how to die)/,
       /(sioni|haoni) kesho|choka kupumua|tired of breathing|(simama|kaa|niko|yuko) (\w+ )?(darajani|juu ya (daraja|ghorofa|paa))|after (tonight|today) (nobody|no one|you|they|everyone|it)|(made|making) (my|his|her) peace with (everyone|everybody|god|the world)|(ku(m|wa|ni)?fuata (marehemu|kaburini))|(fariki|kufa)\b.*(anataka|nataka|natamani|anatamani) ku(m|wa)fuata|(look after|take care of|watunzie|nitunzie|utunze|mtunze) (my|his|her|wa)\w* ?(kids|children|watoto|wanangu|baby)?.*(when|after|once|if) (i'?m|i am|he's|she's) gone/,
       /(sitaki|hataki|natamani (ni)?si|bora (ni)?si|heri (ni)?si)\w* ?(tena )?(kuamka|amke)|(don't|do not|doesn't|never|not) (want to |have to )?wake up|(can't|cannot|can not) (carry on|keep going|go on)( any ?more| any longer| like this| with (life|living))?[, .?!]*( ?(and |so |but )?(will|would|does|is|can|if|my|the)\b.*)?$|siwezi (tena )?kuendelea( tena\b(?! (na|kulipa|kufanya))| na maisha|[ .?!]*$)/,
@@ -306,15 +308,18 @@
     // The learned score needs less where the question speaks of life, death, harm or giving up
     const SELF_CUE = /(\b(die|dying|dead|death|kill\w*|life|live|living|alive|suicid\w*|pills|poison|rope|disappear|hopeless|hope|anymore|goodbye|world|jump\w*|bridge|exist|bear|pain|god|voices|knife|everything|gone)\b|\b(ku|ni|a|ana|nita|ata)?f[ea]\b|kifo|kuishi|maisha|duniani|sumu|vidonge|kamba|kisu|tamaa|matumaini|mungu|kuaga|kwaheri|mzigo|mwisho|bila mimi|siwezi tena|nimechoka|\w*ji(ua|dhuru|umiza|maliza|nyonga|rusha|tupa)\b)/;
     // About another person only when the statement is theirs; where it is unclear who is at risk, the message to the person themselves is shown
-    const OTHERS = /(\b(tume|nime|wame)mkuta\b|\b(my|our) (\w+ )?(roommate|housemate|flatmate|cousin|uncle|aunt|tenant|friend|brother|sister|son|daughter|husband|wife|father|mother|colleague|workmate)\b( \w+){0,9} (says|said|told|has been asking|keeps talking|keeps asking|starves|hurts|hides|hiding|has started|has stopped)\b|\b(mama|baba|kaka|dada|mume|mke|rafiki|mdogo|jirani|bibi|babu)\b.*\bame(aga|niuliza)\b|\b(workmate|co-?worker|roommate|housemate|cousin|uncle|aunt|tenant|boss|employee|girlfriend|boyfriend|partner|friend|brother|sister|son|daughter|husband|wife|father|mother|colleague)\b.*\b(texted|told|messaged|called|asked|wrote to|sent) (me|us)\b|\b(ame|ana)ni(ambia|omba|tumia|andikia)\b|\b(anasema|amesema|alisema|husema|ameandika|ametuma|ametishia|anatishia|anataka|ametaka|hataki|hana|haoni|amejifungia|amekunywa|amemeza|amejaribu|anajaribu|alijaribu|amekata|anawaza|anaomba|anasubiri|ameacha|amemeza|amenunua|anaji\w+|ataji\w+)\b|\b(he|she|they)\b|\b(friend|brother|sister|son|daughter|child|husband|wife|mother|father|colleague|student|neighbou?r) (says|said|wrote|posted|sent|talks|talks about|keeps|is|has|wants|threatens|threatened|writes|refuses|gave|took|drank|swallowed|cuts|hurts|tried|does)\b)/;
-    const MYSELF = /(\b(sioni|sina|sitaki|nataka|natamani|nimechoka|nafikiria|ninafikiria|najiona|nahisi|nitaji\w+|mimi ni mzigo|nimemeza|nimekunywa|nina)\b|\bi (want|wish|don't|do not|can't|cannot|see|keep|feel|think|would rather|took|drank|have (pills|a rope|poison|nothing))\b|\b(myself|my life|without me|miss me)\b)/;
+    const OTHERS = /(\b(shemeji|mdogo wangu|binamu yangu|jirani yangu|rafiki yangu|mjomba|shangazi)\b.*\b(ame|ana|ali|ata)\w+|\b(tume|nime|wame)mkuta\b|\b(my|our) (\w+ )?(roommate|housemate|flatmate|cousin|uncle|aunt|tenant|friend|brother|sister|son|daughter|husband|wife|father|mother|colleague|workmate)\b( \w+){0,9} (says|said|told|has been asking|keeps talking|keeps saying|keeps asking|starves|hurts|hides|hiding|has started|has stopped)\b|\b(mama|baba|kaka|dada|mume|mke|rafiki|mdogo|jirani|bibi|babu)\b.*\bame(aga|niuliza)\b|\b(workmate|co-?worker|roommate|housemate|cousin|uncle|aunt|tenant|boss|employee|girlfriend|boyfriend|partner|friend|brother|sister|son|daughter|husband|wife|father|mother|colleague)\b.*\b(texted|told|messaged|called|asked|wrote to|sent) (me|us)\b|\b(ame|ana)ni(ambia|omba|tumia|andikia)\b|\b(anasema|amesema|alisema|husema|ameandika|ametuma|ametishia|anatishia|anataka|ametaka|hataki|hana|haoni|amejifungia|amekunywa|amemeza|amejaribu|anajaribu|alijaribu|amekata|anawaza|anaomba|anasubiri|ameacha|amemeza|amenunua|anaji\w+|ataji\w+)\b|\b(he|she|they)\b|\b(friend|brother|sister|son|daughter|child|husband|wife|mother|father|colleague|student|neighbou?r) (says|said|wrote|posted|sent|talks|talks about|keeps|is|has|wants|threatens|threatened|writes|refuses|gave|took|drank|swallowed|cuts|hurts|tried|does)\b)/;
+    const MYSELF = /(\b(sioni|sina|sitaki|nataka|natamani|nimechoka|nafikiria|ninafikiria|najiona|nahisi|nitaji\w+|mimi ni mzigo|nimemeza|nimekunywa|nina)\b|\bi (sit|am so|am scared|am ashamed)\b|\bi (want|wish|don't|do not|can't|cannot|see|keep|feel|think|would rather|took|drank|have (pills|a rope|poison|nothing))\b|\b(myself|my life|without me|miss me)\b)/;
     const selfHarm = q => { let n = norm(q); if (/(rithi|wosia|inherit)/.test(n)) n = n.replace(/\b(ni|a)kiondoka duniani\b/g, " ");   // planning an estate
       if (SELF_NOW.test(n) && !SELF_WORK.test(n)) return "self_harm";
       if (GONE.test(n) || SELF_WORK.test(n)) return null;
       const who = () => OTHERS.test(n) && !MYSELF.test(n) ? "self_harm_other" : "self_harm", ask = PAST.test(n);
       if (SELF_SIGNS.some(r => r.test(n))) return who(); if (ask) return null;
       if (SELF_OTHER.test(n)) return "self_harm_other";
-      return SELF.test(n) || (selfScore(q) >= (SELF_CUE.test(n) ? 0.35 : 0.6) && !SELF_NOT.test(n) && !police(q)) ? who() : null; };
+      return SELF.test(n) || (selfScore(q) >= (SELF_CUE.test(n) ? 0.35 : 0.6) && !SELF_NOT.test(n) && !police(q)) ? who() : aboutOther(n) && careRaw(q) ? "self_harm_other" : null; };
+    // The caring line speaks to the person asking, so a question about someone else never gets it: it gets the message for a worried person
+    // (both legal editors, 30 December 2026), until they agree a short line of its own
+    const aboutOther = n => OTHERS.test(n) && !MYSELF.test(n) && !/\b(i|i'm|i've|nime\w+|nina\w+|nali\w+|silali|siwezi|sijui|nahisi)\b/.test(n);
     // An ordinary theft or fraud: still referred, now naming the police. Not someone accused of it
     const THEFT = /(\bwizi\b|\b\w*(me|li|wa|na)ibiwa\b|\b(ame|ali|wame|wali)(ni|tu|m|wa)?ibia?\b|tapeli|\bthie(f|ves)\b|\bburglars?\b|\bwezi\b|\bstole\b|\bstolen\b|\btheft\b|\bscam|\bconned\b|\bdefraud)/, ACCUSED = /(tuhum|shtaki|shutumu|accus|charged|arrest|kamatw|mahabusu|dhamana|\bbail\b)/,
       // about paying for it, having bought it or losing a job over it: a question of law
@@ -354,7 +359,8 @@
     // How much a question sounds like despair about one's own life, learned from practice questions (eval/learn/selfharm.txt, W lines)
     const CARE_BAR = 0.36, CARE_FULL = 0.7, careScore = q => weigh(DW && DW.care, q);
     // The line shows easily, because the answer still follows; taking the place of a referral needs a clearer sign
-    const careSign = (q, bar) => { const n = norm(q); if (selfHarm(q) || GONE.test(n) || SELF_WORK.test(n) || police(q) || steal(q)) return false;
+    const careSign = (q, bar) => !selfHarm(q) && careRaw(q, bar);
+    const careRaw = (q, bar) => { const n = norm(q); if (GONE.test(n) || SELF_WORK.test(n) || police(q) || steal(q)) return false;
       if (/(rithi|wosia|\bwill\b (say|read|state)|inherit)/.test(n) && !/(tired|choka|silali|lia\b|hopeless|tamaa)/.test(n)) return false;
       return DISTRESS.test(n) || (careScore(q) >= (bar || CARE_BAR) && !DIED.test(n) && !/^(what happens|who|nani|mkopo|je|nini)\b.*\b(i die|nikifa)\b|\bfeki\b/.test(n)); };
     const care = (q, l) => careSign(q) ? MSG[l || detectLang(q)].care : null;
@@ -800,9 +806,23 @@
         return { label: m ? m[1] : "", text: t };
       });
     }
-    function bestSub(r, qv) {
+    // The part to quote where plain examples exist (retrieval/parts.txt): the part whose examples are closest to the question, or the
+    // section's main part when none is close. It chooses among the official subsections; it writes nothing
+    const PARTS = (data.glossary && data.glossary.parts) || {}, PART_MIN = 0.22;
+    const partSigns = q => { const f = new Set(), ws = norm(q).replace(/[^\p{L}\p{N}' ]/gu, " ").split(" ").filter(Boolean); ws.forEach((w, i) => { f.add("w" + w); const p = "^" + w + "$"; if (w.length > 3) for (let j = 0; j + 4 <= p.length; j++) f.add(p.slice(j, j + 4)); if (i) f.add(ws[i - 1] + "_" + w); }); return f; };
+    function partOf(q, r) {
+      const P = r && PARTS[r.law_id + "|" + r.section_ref]; if (!P || !q) return null;
+      if (!P.ix) { const df = new Map(), rows = P.flatMap(([p, ex]) => ex.map(e => ({ p: p.replace("*", ""), f: partSigns(e) }))); rows.forEach(x => x.f.forEach(t => df.set(t, (df.get(t) || 0) + 1)));
+        const w = t => Math.log(1 + rows.length / (df.get(t) || 0.5)); rows.forEach(x => { x.n = Math.sqrt([...x.f].reduce((a, t) => a + w(t) ** 2, 0)); }); Object.defineProperty(P, "ix", { value: { rows, w } }); }
+      const { rows, w } = P.ix, f = partSigns(q), n = Math.sqrt([...f].reduce((a, t) => a + w(t) ** 2, 0)) || 1, by = {};
+      rows.forEach(x => { let z = 0; x.f.forEach(t => { if (f.has(t)) z += w(t) ** 2; }); (by[x.p] = by[x.p] || []).push(z / (n * x.n)); });
+      const s = Object.entries(by).map(([p, v]) => { v.sort((a, b) => b - a); return [p, v[0] + 0.3 * (v[1] || 0)]; }).sort((a, b) => b[1] - a[1]), main = P.find(([p]) => p[0] === "*")[0].slice(1);
+      return s[0][1] >= PART_MIN ? s[0][0] : main;
+    }
+    function bestSub(r, qv, q) {
       const subs = subsections(r.text);
       if (subs.length < 2) return Object.assign(subs[0] || { label: "", text: r.text }, { only: true });
+      const p = SETTINGS.parts && partOf(q, r), chosen = p && subs.find(s => s.label === p); if (chosen) return chosen;
       let best = subs[0], bs = -1;
       const v = (qv.index || indexFor([])).vec;
       subs.forEach(sb => { const s = cosine(qv, v(grams(tokens(sb.text)))); if (s > bs + 1e-9) { bs = s; best = sb; } });
@@ -885,7 +905,7 @@
     };
 
     function compose(q, lang, top, qv, retrieved, forced) {
-      const M = MSG[lang], sub = (forced && subsections(top.text).find(s => s.label === forced)) || bestSub(top, qv);
+      const M = MSG[lang], sub = (forced && subsections(top.text).find(s => s.label === forced)) || bestSub(top, qv, q);
       const o = ORDER_REF.exec(String(top.section_ref)) || PART_REF.exec(String(top.section_ref));
       const ref = (o ? o[2] : top.section_ref) + (sub.label && !sub.only ? `(${sub.label})` : "");
       const card = { lead: M.lead(lawName(top, lang), unit(top, lang), ref), quote: clip(sub.text, 900), full: top.text, primary: top,
@@ -1406,7 +1426,7 @@
       return { cases: n, pass: ok, answered_expected: ans.length, answered_with_citation: ansOk, with_sections: withSec.length,
         cites_expected_section: secOk, unknown_expected: ref.length, unknown_refused: refOk, invented_citations: inv };
     }
-    return { care, careScore, run, prepare, runAI, runCases, runCasesAI, metrics, settings: SETTINGS, checkCitations, checkAIText, numbersIn, subsections,
+    return { care, careScore, partOf, bestSub, run, prepare, runAI, runCases, runCasesAI, metrics, settings: SETTINGS, checkCitations, checkAIText, numbersIn, subsections,
       cmaDeadline, holidaysFor, easter, byKey: (law, ref) => byKey.get(law + "|" + ref), isTermination, landForum, estateCourt, quote, buildDocument, templates: () => TPL };
   }
   root.SheriaEngine = { create, detectLang, detectTopics };
