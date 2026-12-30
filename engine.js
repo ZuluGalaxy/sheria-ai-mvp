@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 977aa0e). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit e25a509). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -906,6 +906,8 @@
         const citableN = hits.filter(h => CITABLE.has(h.r.text_status)).length;
         t.stages.push({ n: 3, name: "Retrieve", state: citableN ? "pass" : "warn", detail });
       }
+      // Held back until the advocate has looked: GN 67 r.32(2) seems to lack a "not" as printed in the Gazette (Run 62). The text is not corrected; no answer rests on it
+      hits = hits.filter(h => h.r.law_id + "|" + h.r.section_ref !== "tz-gn-2007-67|32");
       t.retrieved = hits.map(h => [h.r.law_id, h.r.section_ref, h.r.text_status, +h.s.toFixed(3)]);
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
