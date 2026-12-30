@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 75c0e0f). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit ed2e878). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -246,6 +246,9 @@
     // (a divorce, compensation, an estate, a job) stays with that law
     const REMEDY = /(talaka|divorc|fidia|compensat|mirathi|rithi|inherit|marehemu|the late |deceased|\bestate\b|rufaa|appeal|fukuzwa kazi|kunifukuza kazi|dismiss|mbwa|\bdogs?\b|nyuki|\bbees\b|ng'ombe|\bcattle\b|mkataba|contract|\bzamani\b(?! an)|years ago|chafulia jina|defam|muziki|\bmusic\b|\bnoise|kelele(?! za kuomba)|\w*gonga mtu kwa gari|piga (chenga|simu|picha|kura|hodi|mswaki|marufuku|pasi)|(ni|je,?) (kosa|halali)|\billegal\b|is it (legal|allowed)|^can an? |sheria inasemaje|(ripoti wapi|do i report).*|haki yake)/;
     const DANGER = [
+      [/(fungwa|fungia|\btied\b|chained)/, /(kamba|mnyororo|minyororo|\brope|\bchain)/, /(mtoto|mlemavu|binti|mtu|dada|kaka|mama|child|girl|boy|person|sister|brother|him\b|her\b)/],
+      [/(oman|dubai|saudi|qatar|kuwait|arabuni|uarabuni|ughaibuni|nje ya nchi|abroad)/, /(fungi(a|wa)|locked|\bheld\b|(won't|will not|not) (let|allow)|hawamruhusu|hawaniruhusu|haniruhusu|hamruhusu|nyang'anya|(took|taken|chukua|holding) (\w+ )?(passport|pasipoti)|selling (her|him|them|me))/],
+      [/(choma\w*|chomea|\bburn\w*|\bon fire\b|\bset fire\b|petrol\w*|petroli)/, /(tishi|threat|\bata|\bwata|\bwill\b|wants? to|wanataka|anataka|\bgoing to\b|pour)/, /(nyumba|duka|shamba|gari|\btu|\bni|house|shop|home|\bcar\b|\bme\b|\bus\b|door|her in it)/, /^(?!.*(mkaa|takataka|rubbish|charcoal|taka\b|insur|bima))/],
       [/\b\w*(na|me|li|po)(ni|m|tu|wa|mw)?(piga|pigwa|jeruhi|jeruhiwa|shambulia|shambuliwa|nyonga|kaba|kabwa)\b|\b(beat|beats|beating|beaten|punch\w*|strangl\w*|stab\w*|attack(s|ed|ing)?|assault\w*)\b/, /\b(mume|mke|baba|mama|mjomba|kaka|dada|mpenzi|jirani|mtoto|mtu|watu|mzee|bibi|kijana|binti|husband|wife|father|mother|uncle|boyfriend|girlfriend|partner|neighbou?r|child|man|men|someone|people|son|daughter|him|her|me|us)\b/],
       [/\b(kisu|visu|panga|mapanga|bunduki|bastola|silaha|knife|knives|machetes?|gun|guns|gunpoint|pistol|weapons?)\b/, /(tishi|threat|\w*pora\b|\w*porwa\b|\brob|jeruhi|shambuli|fuata|follow|attack|vamia|wakiwa na|\bstab|held|point)/],
       [/\b\w*(tesa|teswa|tesea)\b|\btortur/, /(\bana|\bwana|\bame|\bwame|\btortur)/], [/\w+(me|li|na)(ni|tu|m|wa)?(pora|porwa)\b|\brobbed\b|\brobbery\b|\w*vamiwa\b/], [/\b(follow(s|ing|ed)?|stalk(s|ing|ed)?) (me|us|my (daughter|sister|son|child))\b|\b(ana|wana)(ni|tu|m)fuata(fuata)?\b.*(kila|usiku|nyumbani|njiani)/],
@@ -285,7 +288,7 @@
       /(cuts?|cutting|hurts?|hurting|burns?|burning) (herself|himself|myself|her arms?|his arms?|her wrists?|his wrists?)|\bi (\w+ ){0,2}(cut|cutting|burn|burning) my (arms?|wrists?|legs?|skin)|(anaji|naji|hujii?)(kata|choma|umiza)( mikono| mwili| kwa| na)?/];
     const SELF_WORK = /((hurt|harm|cut|burn)\w* (myself|himself|herself|my|his|her).*(\bwork\b|\bjob\b|machine|office|shop|stairs|fell|kitchen))|(jidhuru|jikata|jiumiza).*(kazini|mashine|jikoni)|pharmacy|duka la dawa|alcohol|\bpombe\b/;
     // Where the learned score alone would misfire: living with someone, ending an agreement, a girl being cut
-    const SELF_NOT = /((kuishi|live|living) (na|pamoja|with|in|at|kwenye|katika)\b|(end|ending|kumaliza|kuvunja|leave|quit) (\w+ ){0,2}(lease|tenancy|contract|marriage|job|mkataba|ndoa|kazi|deni|debt)|keket|circumcis|(leave|leaving) (\w+ )?(school|job|work|company|country)|death (threat|benefit|certificate)|cheti cha kifo|mafao ya kifo|\b(jail|prison|custody)\b|wabaki kwangu|(father|mother|husband|wife|brother|sister|son|daughter|he|she) (has )?(died|passed away)|\b(ame|ali)(fariki|kufa)\b|tusiishi|(write|make) (my|a) will|andika wosia|\bfell\b|\bto have my \w+ cut\b|(iliua|ziliua|killed my) \w+|\b(kill|hurt|beat|harm) me\b|(ata|wata|ku)ni(ua|piga)\b|\bfgm\b)/;
+    const SELF_NOT = /((kuishi|live|living) (na|pamoja|with|in|at|kwenye|katika)\b|(end|ending|kumaliza|kuvunja|leave|quit) (\w+ ){0,2}(lease|tenancy|contract|marriage|job|mkataba|ndoa|kazi|deni|debt)|keket|circumcis|(leave|leaving) (\w+ )?(school|job|work|company|country)|death (threat|benefit|certificate)|cheti cha kifo|mafao ya kifo|\b(jail|prison|custody)\b|wabaki kwangu|(father|mother|husband|wife|brother|sister|son|daughter|he|she) (has )?(died|passed away)|\b(ame|ali)(fariki|kufa)\b|tusiishi|siku (\w+ )?ya (ku|ma)pumzik|(write|make) (my|a) will|andika wosia|\bfell\b|\bto have my \w+ cut\b|(iliua|ziliua|killed my) \w+|\b(kill|hurt|beat|harm) me\b|(ata|wata|ku)ni(ua|piga)\b|\bfgm\b)/;
     // The learned score needs less where the question speaks of life, death, harm or giving up
     const SELF_CUE = /(\b(die|dying|dead|death|kill\w*|life|live|living|alive|suicid\w*|pills|poison|rope|disappear|hopeless|hope|anymore|goodbye|world|jump\w*|bridge|exist|bear|pain|god|voices|knife|everything|gone)\b|\b(ku|ni|a|ana|nita|ata)?f[ea]\b|kifo|kuishi|maisha|duniani|sumu|vidonge|kamba|kisu|tamaa|matumaini|mungu|kuaga|kwaheri|mzigo|mwisho|bila mimi|siwezi tena|nimechoka|\w*ji(ua|dhuru|umiza|maliza|nyonga|rusha|tupa)\b)/;
     // About another person only when the statement is theirs; where it is unclear who is at risk, the message to the person themselves is shown
@@ -301,8 +304,20 @@
     const THEFT = /(\bwizi\b|\b\w*(me|li|wa|na)ibiwa\b|\b(ame|ali|wame|wali)(ni|tu|m|wa)?ibia?\b|tapeli|\bstole\b|\bstolen\b|\btheft\b|\bscam|\bconned\b|\bdefraud)/, ACCUSED = /(tuhum|shtaki|shutumu|accus|charged|arrest|kamatw|mahabusu|dhamana|\bbail\b)/,
       // about paying for it, having bought it or losing a job over it: a question of law
       THEFT_LAW = /(nunua|bought|\bbuy|nimlipe|nilipe|must i pay|have to pay|\bkata|nikata|zamu|kazini|at work|misconduct|hundi|cheque|repair|fundi|tunza|took (good )?care|kwangu)/;
+    // A clear theft or fraud, by kind (Run 64): it comes before the law search. With violence or a weapon it stays with the police message for danger
+    const GOODS = "(vito|pesa|hela|fedha|simu|dhahabu|vitu|mali|nguo|tv|pikipiki|gari|begi|pochi|laptop|jewel\\w*|money|savings|cash|phone|gold|wallet|bag|purse|things|clothes|motorbike|bicycle|car|bike)";
+    const MAID = "(dada wa kazi|(msichana|mfanyakazi|msaidizi) wa (kazi|ndani|nyumbani)|house ?(girl|help|maid|boy|keeper)|maid|domestic worker|nanny|cleaner)";
+    const STEAL = [[/(shinda|\bwon\b|zawadi|\bprize|lottery|bahati nasibu)/, /(tuma|\bsen[dt]\b|lipa|\bpaid\b|\bpay\b|\bada\b|\bfee)/, /(tapeli|kumbe|\bgone\b|\bfake\b|scam|hawapo|hapatikani|hawapatikani|hawapokei|first|kwanza|block|disappear|vanish)/],
+      [new RegExp("\\b" + MAID + "\\b.*(ondoka na|kimbia na|toroka na|iba|chukua|took|taken|stole|ran (away|off) with|left with|disappeared with) (\\w+ ){0,3}" + GOODS + "\\b")],
+      [/(lipa|nimempa|\bpaid\b|\bpay\b|\bgave\b|deposit)/, /(\bkodi\b|chumba|\brent\b|deposit|\broom\b|apartment)/, /(\bfake\b|feki|bandia|\b(si|sio) (mwenye nyumba|mmiliki|chake|yake|wake)|not the (real |true )?(owner|landlord)|does ?n[o']t exist|haipo|hakipo|tapeli|belongs to (someone|somebody) else|not (his|hers|theirs))/],
+      [/(m ?-?pesa|tigo ?pesa|mixx|airtel money|halo ?pesa|mobile money|\bsalio\b|\bbalance\b)/, /(tolewa|withdr[ae]w|hamishwa|transferred|\btaken\b|\btook\b|chukuliwa|ondolewa|ib(w|iw)a|\bzero\b|\bempt)/, /(bila (mimi |ya )?(\w+ )?(kujua|ruhusa|idhini)|without my|someone|somebody|unknown|\bmtu\b|sijatoa|(did not|didn't)|\bpin\b|jifanya|caller|imeib)/],
+      [/(jifanya|pretend\w*|posed as|posing as|impersonat\w*|\bonline\b|facebook|instagram|whatsapp)/, /(chukua|took|tuma|\bsent\b|\bgave\b|nikampa|lipa|paid)/, /(pesa|hela|fedha|money|savings|cash|milioni|laki)/, /(jifanya|pretend|posed|posing|impersonat|loved me|blocked|disappear|\bgone\b|fake|kumbe|hapatikani|hawapokei|never (came|sent|arrived))/],
+      [new RegExp("(snatch|pokonywa|nyang'anywa|chomolewa|pickpocket|kwapuliwa)"), new RegExp("\\b" + GOODS + "\\b")],
+      [new RegExp("\\b" + GOODS + "( \\w+){0,2} (ime|zime|ume|vime|li|yame)?ib(iw|w)a\\b|(my|our) (\\w+ )?" + GOODS + " (was|were|has been|got) stolen|broke into my (car|shop|room|office)")]];
+    const VIOLENT = /(kisu|panga|bunduki|silaha|kwa nguvu|\bpiga|pigwa|tishi|jeruhi|knife|\bgun|gunpoint|machete|threat|\bbeat|\bhit\b|hurt|attack|rape|baka|mirathi|joint account)/;
+    const steal = q => { const n = norm(q); return !VIOLENT.test(n) && !ACCUSED.test(n) && !THEFT_LAW.test(n.replace(/(nikalipa|nimelipa|nililipa)/g, " lipa ").replace(/(dada|msichana|mfanyakazi|msaidizi) wa kazi/g, " ")) && !/(mshahara|likizo|without notice|bila notisi|fire me|wakala wa (kampuni|benki)|fidia|compensat|\binsur|\bbima\b)/.test(n) && STEAL.some(all => all.every(r => r.test(n))); };
     // The words of a referral. Where nothing else can be answered, a lower bar for danger is enough: only "I cannot answer" is replaced
-    const referKey = q => { const s = subjects(q)[0], n = norm(q); return { shares: "shares", police: "police", foreign_lease: "foreign_lease", marriage_age: "marriage_age", self_harm: "self_harm", self_harm_other: "self_harm_other" }[s]
+    const referKey = q => { const s = subjects(q)[0], n = norm(q); return { shares: "shares", police: "police", foreign_lease: "foreign_lease", marriage_age: "marriage_age", self_harm: "self_harm", self_harm_other: "self_harm_other", theft: "theft" }[s]
       || (REMEDY.test(n) ? "refer" : THEFT.test(n) && !ACCUSED.test(n) && !THEFT_LAW.test(n) ? "theft" : dangerScore(q) >= 0.3 && !ACCUSED.test(n) ? "police" : mayHarm(q) ? "self_harm" : "refer"); };
     // Only where the app could say no more than "I cannot answer": a weaker sign is enough for the caring message
     const mayHarm = q => { const n = norm(q); return SELF_CUE.test(n) && !SELF_NOT.test(n) && !SELF_WORK.test(n) && !PAST.test(n) && selfScore(q) >= 0.2; };
@@ -335,6 +350,7 @@
     }
     function subjects(q) {
       const harm = selfHarm(q); if (harm) return [harm];
+      if (steal(q)) return ["theft"];
       if (police(q)) return ["police"];
       if (foreignLease(q)) return ["foreign_lease"];
       if (marriageAge(q)) return ["marriage_age"];
