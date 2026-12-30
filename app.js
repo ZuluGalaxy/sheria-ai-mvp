@@ -349,11 +349,14 @@
     if (!choice) $("msgs").appendChild(el("div", "user rise", q));
     var r, opts = choice ? { use: { id: "choice", section: choice } } : undefined;
     try { r = S.shape(E.run(q, opts), "template", false); } catch (e) { r = { kind: "referral", lang: lang, message: t.failed, next_step: null }; }
-    if (r.choices) { var pickRow = choiceCard(r, q, T[r.lang] || t); $("msgs").appendChild(pickRow); pickRow.scrollIntoView({ block: "nearest" }); return; }
+    // A weak sign that life has become too heavy: one calm line above the answer or the choice, shown once and never stored
+    var line = !choice && E.care ? E.care(q, r.lang) : null, careRow = line ? botRow(el("div", "bubble care", line)) : null;
+    if (careRow) $("msgs").appendChild(careRow);
+    if (r.choices) { var pickRow = choiceCard(r, q, T[r.lang] || t); $("msgs").appendChild(pickRow); (careRow || pickRow).scrollIntoView({ block: careRow ? "start" : "nearest" }); return; }
     // A Kiswahili answer citing a law whose translations are not loaded yet: load that law's file, then shape again
     var need = swNeeded(r);
-    if (need.length) { loadSw(need, function () { try { r = S.shape(E.run(q, opts), "template", false); } catch (e) { } render(r, t); }); return; }
-    render(r, t);
+    if (need.length) { loadSw(need, function () { try { r = S.shape(E.run(q, opts), "template", false); } catch (e) { } render(r, t, careRow); }); return; }
+    render(r, t, careRow);
   }
   var swLoaded = {};
   function swNeeded(r) {
@@ -373,13 +376,13 @@
       document.head.appendChild(s);
     });
   }
-  function render(r, t) {
+  function render(r, t, first) {
     var row = r.kind === "answer" && r.answer ? answerCard(r) : referralCard(r);
     // UX-008 (founder, 27 Dec, temporary): "Uliza swali jingine…" until follow-up questions are linked (R-4); then back to "Uliza zaidi kuhusu hili…"
     answered = r.kind === "answer"; $("chat-ask").placeholder = answered ? t.more : t.inputPh;
     $("msgs").appendChild(row);
     // Show the start of the reply, not its end: the person reads it from the top
-    row.scrollIntoView({ block: "start" });
+    (first || row).scrollIntoView({ block: "start" });
   }
   // UX-003 (founder, 28 Dec): the CMA route, from two questions to one date. Every question, date, count, note and next step is
   // the route's own text (engine/route_cma.js); the interface adds only button labels. Reminders are left out (subscriber add-on, after the MVP).

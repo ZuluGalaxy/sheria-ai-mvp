@@ -91,6 +91,7 @@ button { cursor: pointer; }
 .btns button { flex: 1; min-height: 44px; border-radius: 14px; font-size: 14px; font-weight: 700; }
 .ghost { border: 0; background: #E4EFE9; color: var(--green2); }
 .outline { border: 1px solid #E3DCCB; background: #fff; color: var(--ink); }
+.care { background: var(--warm); border: 1px solid var(--warm-line); color: var(--warm-ink); line-height: 1.5; margin-bottom: 10px; }
 .referral { background: #F0EBE0; border-color: transparent; box-shadow: none; color: var(--ink); }
 .referral .next { border-top: 0; padding-top: 0; }
 .dark { border: 0; border-radius: 14px; background: var(--ink); color: #fff; min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 700; align-self: flex-start; }
