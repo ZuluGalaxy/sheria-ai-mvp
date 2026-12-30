@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 30ec9d2). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 4011288). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2 }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75 }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -233,12 +233,21 @@
     };
     const BANKS = {}; Object.keys((data.glossary && data.glossary.questions) || {}).forEach(t => { const b = makeBank(data.glossary.questions[t]); if (b) BANKS[t] = b; });
     const BANK = BANKS.labour || null;
+    // All banks together (second round, 2026-12-30): a second opinion on the topic that was picked, and the only one when no subject is
+    // recognised. Each section's best score in any bank; nothing extra is built, so the page opens as fast as before
+    let topQ = null, topL = [];
+    const allTop = q => { if (q !== topQ) { const m = new Map(); Object.values(BANKS).forEach(b => b(q).out.forEach((s, k) => { if (!(m.get(k) >= s)) m.set(k, s); })); topL = [...m].sort((x, y) => y[1] - x[1]).slice(0, 10); topQ = q; } return topL; };
     // A question that names no subject ("nimeambiwa nisije tena") or only a company or a contract is a labour question when it has a work
     // word and is close to one in the bank; anything else keeps the subject its own words give it
     const WEAK = new Set(["company", "contract", "business", "procedure", "family"]);
+    // Everyday subjects whose law is not held for answers (second round, 2026-12-30). NOT_HELD is referred whatever else the question holds;
+    // NOT_HELD_ALONE only when no subject we hold is recognised, because the same words turn up in land, work and estate questions
+    const NOT_HELD = /(pasipoti|passport|\bvisa\b|citizenship|\buraia\b|(ni|kuwa) raia wa tanzania|dhamana ya polisi|police bail|leseni ya udereva|driving licen|((shule|chuo)\w* (\w+ ){0,2}\w*(me|li)(m|wa)?(fukuza|kataa)\w* (\w+ ){0,2}(mtoto|mwanafunzi|binti|cheti)))/;
+    const NOT_HELD_ALONE = /(\bkamari|kubeti|\bbetting|gambl|\w*gonga (mtu|gari)|polisi|\bpolice|dhamana|\bbail\b|mahabusu|\barrest|\bjela|fungwa|\bprison|\bjail|\bmurder|\btheft\b|\bbangi\b|cannabis|\bbunduki|\bgun\b|trafiki|traffic|seatbelt|helmeti|\bnida\b|cheti cha kuzaliwa|birth certificate|\bvat\b|\btra\b|\bkodi ya mapato|\bincome tax|\bushuru|trademark|hakimiliki|copyright|tanesco|\bumeme\b|bili ya maji|water bill|electricity|airline|\bndege\b|kupiga kura|\bvote\b|uchaguzi mkuu|general election|maandamano|kuandamana|\bprotest|rushwa|corruption|\bbribe|uvuvi|fishing licen|\bmining\b|kuwinda|wildlife|\bdrone|hacked|facebook|whatsapp|instagram|abortion|kutoa mimba|upasuaji|surgery)/;
     function subjects(q) {
       if (foreignLease(q)) return ["foreign_lease"];
       if (marriageAge(q)) return ["marriage_age"];
+      if (NOT_HELD.test(norm(q)) && !/(ulemavu|mlemavu|walemavu|\bkiziwi|kipofu|albin|ualbino|disab|wheelchair|\bdeaf|\bblind)/.test(norm(q))) return ["not_held"];
       const t = detectTopics(q, { company: SETTINGS.companyGate });
       // Injury and safety at work (2026-12-29): one bank over the Workers Compensation Act and the Occupational Health and Safety Act, since
       // people do not separate them. Only with a work word: a fall in a shop or a road accident is about law not held for answers
@@ -334,13 +343,20 @@
     // Choices (founder, 2026-12-29): when the two best sections score within askGap of each other, up to three are offered by an everyday
     // name, and the person picks. The pick comes back as opts.use and is answered like any other section, citation check included
     const LABELS = Object.assign({}, ...Object.values((data.glossary && data.glossary.questions) || {}).map(b => b.labels || {}));
+    const choice = k => LABELS[k] ? { section: k, sw: LABELS[k].sw, en: LABELS[k].en } : null;
     function choicesFrom(q, hits) {
       const near = hits.filter(h => CITABLE.has(h.r.text_status));
-      if (near.length < 2 || !SETTINGS.askGap || 1 - near[1].s / near[0].s >= SETTINGS.askGap) return null;
+      if (!near.length || !SETTINGS.askGap) return null;
+      // Second round (2026-12-30): also ask when the best match is weak (askLow), or when all the banks together prefer another section
+      // and the scores are fairly close (askDiffer). That other section is then one of the choices
+      const id = h => h.r.law_id + "|" + h.r.section_ref, gap = near.length > 1 ? 1 - near[1].s / near[0].s : 1, other = (allTop(q)[0] || [])[0];
+      const differs = !!other && other !== id(near[0]) && LABELS[other] && byKey.has(other);
+      const close = gap < SETTINGS.askGap; if (!close && !(near[0].s < SETTINGS.askLow) && !(differs && gap < SETTINGS.askDiffer)) return null;
       // a situation rule that names the best section has settled it ("dismissed" with "how many days"): no need to ask
       const top = near[0].r.law_id + "|" + near[0].r.section_ref;
       if (situation(q).some(x => x.section === top)) return null;
-      const out = near.slice(0, 3).map(h => { const k = h.r.law_id + "|" + h.r.section_ref; return LABELS[k] ? { section: k, sw: LABELS[k].sw, en: LABELS[k].en } : null; });
+      const keys = near.map(id); if (!close && differs) { const at = keys.indexOf(other); if (at > 0) keys.splice(at, 1); keys.splice(1, 0, other); }
+      const out = keys.slice(0, 3).map(choice);
       return out[0] && out[1] ? out.filter(Boolean) : null;
     }
     function situation(q) {
@@ -491,6 +507,12 @@
       const qset = new Set(qv.keys()), child = CHILD_TERMS.some(w => norm(q).includes(w));
       let hits = pool.map(({ r, i }) => { const raw = cosine(qv, idx.vecs.get(i)); return { r, raw, s: raw * prior(r, child) * (1 + 0.3 * coverage(r, qset)) * shortness(r) * (governs.has(r.law_id + "|" + r.section_ref) ? SETTINGS.governW : 1) }; })
         .filter(h => h.raw >= SETTINGS.minScore);
+      // No subject recognised and no strong word match (second round, 2026-12-30): the best match was right one time in six, so it is not
+      // answered. If the banks together know the question, their closest sections are offered as choices; otherwise it is referred
+      if (!restrictTo && !topics.length && SETTINGS.guessMin && (Math.max(0, ...hits.map(h => h.s)) < SETTINGS.guessMin || NOT_HELD_ALONE.test(norm(q)))) {
+        const near = allTop(q).filter(([key, s]) => byKey.has(key) && CITABLE.has(byKey.get(key).text_status) && LABELS[key]).slice(0, 3), sure = near.length > 1 && near[0][1] >= SETTINGS.allMin && !NOT_HELD_ALONE.test(norm(q));
+        return { hits: sure ? near.map(([key, s]) => ({ r: byKey.get(key), s, via: null })) : [], topics, dropped: [], qv, choices: sure ? near.map(([key]) => choice(key)) : null };
+      }
       // Blend (Run 22): the word score as a share of the best word score, less denseW for every 0.01 that the section's meaning score
       // falls below the question's best meaning score (a section without one counts as 0.1 below). Meaning scores are bunched
       // (0.80-0.83), so they are used in their own units, not stretched to 0-1: stretched, a 0.016 gap overturned L-021.
