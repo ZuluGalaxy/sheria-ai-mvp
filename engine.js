@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 49a9e37). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 63fcd08). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35, generalMin: 0.32, matcher: false }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35, generalMin: 0.32, matcher: true }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -424,25 +424,30 @@
     // engine itself found. It never answers alone: a single answer it doubts becomes a card, and a card keeps the engine's own options and
     // gains its best one. Referrals, safety messages and questions naming a law are left as they are. Built when the first question needs it
     const LEARNED = data.glossary && data.glossary.matcher;
-    let fitIndex = null;
-    const fitBuild = () => {
+    let fitIndex = null, fitSteps = null;
+    // Written as steps, so an app can prepare it in short slices after opening (prepare); a question asked earlier finishes the rest at once
+    const fitBuild = function* () {
       const src = data.glossary.questions || {}, ideas = [], stop = new Set("je na ya wa za la cha vya kwa ni i a the to of my me is am are do does can will in on at it for and be if what how yangu wangu langu zangu mimi yake hii hiyo gani nini that this with when".split(" "));
       Object.keys(src).forEach(t => (src[t].words || []).forEach(([n, x]) => ideas.push(["@" + t + ":" + n, new RegExp(x, "u")])));
       // which ideas a stored question or section contains was worked out at build time (eval/learn/precompute.js); without it, it is worked out here
-      const feats = (q, pre) => {
+      const feats = (q, pre, known) => {
         const s = String(q).toLowerCase().replace(/[’`]/g, "'"), f = new Set(), ws = s.match(/[\p{L}\p{N}]+/gu) || [];
         if (pre === undefined) ideas.forEach(([n, x]) => { if (x.test(s)) f.add(n); }); else if (pre) pre.split(" ").forEach(i => f.add(ideas[parseInt(i, 36)][0]));
+        if (known) {
+          const has = t => { if (known.get(t) >= 2) f.add(t); }, seen = new Set();
+          ws.forEach((w, i) => { if (!seen.has(w)) { seen.add(w); if (!stop.has(w)) { has("w" + w); const p = "^" + w + "$"; if (w.length > 3) for (let j = 0; j + 4 <= p.length; j++) has("g" + p.slice(j, j + 4)); } } if (i) has("b" + ws[i - 1] + "_" + w); }); return f;
+        }
         ws.forEach((w, i) => { if (!stop.has(w)) { f.add("w" + w); const p = "^" + w + "$"; if (w.length > 3) for (let j = 0; j + 4 <= p.length; j++) f.add("g" + p.slice(j, j + 4)); } if (i) f.add("b" + ws[i - 1] + "_" + w); }); return f;
       };
       const rows = [], df = new Map(); Object.keys(src).forEach(t => Object.keys(src[t].sections).forEach(k => { if (byKey.has(k)) src[t].sections[k].forEach(q => rows.push({ k, q })); }));
-      const P = LEARNED.pre, keys = [...new Set(rows.map(x => x.k))], pq = P ? P.q.split(",") : [], pt = P ? P.t.split(",") : [], use = P && P.ideas === ideas.length && pq.length === rows.length && pt.length === keys.length;
-      rows.forEach((x, i) => { x.f = feats(x.q, use ? pq[i] : undefined); });
+      const P = LEARNED.pre, keys = [...new Set(rows.map(x => x.k))], pq = P ? P.q.split(",") : [], pt = P ? P.t.split(",") : [], ph = P && P.h ? P.h.split(",") : [], use = P && P.ideas === ideas.length && pq.length === rows.length && pt.length === keys.length && ph.length === keys.length;
+      for (let i = 0; i < rows.length; i++) { rows[i].f = feats(rows[i].q, use ? pq[i] : undefined); if (i % 50 === 49) yield; }
       rows.forEach(x => x.f.forEach(t => df.set(t, (df.get(t) || 0) + 1)));
       const MIX = LEARNED.mix || 0.6, KIND = LEARNED.kinds || { "@": 2, w: 1, g: 0.35, b: 0.7 }, vec = f => { const v = []; let n = 0; f.forEach(t => { const d = df.get(t); if (d >= 2) { const x = Math.log((rows.length + 1) / (d + 0.5)) * KIND[t[0]]; v.push([t, x]); n += x * x; } }); n = Math.sqrt(n) || 1; v.forEach(p => { p[1] /= n; }); return v; };
-      const index = fs => { const m = new Map(); fs.forEach((f, i) => vec(f).forEach(([t, x]) => { if (!m.has(t)) m.set(t, []); m.get(t).push(i, x); })); return m; };
+      const index = function* (n, get) { const m = new Map(); for (let i = 0; i < n; i++) { vec(get(i)).forEach(([t, x]) => { if (!m.has(t)) m.set(t, []); m.get(t).push(i, x); }); if (i % 25 === 24) yield; } return m; };
       const at = new Map(keys.map((k, i) => [k, i])), rec = keys.map(k => byKey.get(k));
       const near = (m, v, n) => { const s = new Float64Array(n); v.forEach(([t, x]) => { const p = m.get(t); if (p) for (let i = 0; i < p.length; i += 2) s[p[i]] += x * p[i + 1]; }); return s; };
-      const Q = index(rows.map(x => x.f)), H = index(rec.map(x => feats(x.heading || ""))), T = index(rec.map((x, i) => feats((x.heading || "") + " " + x.text, use ? pt[i] : undefined))), W = LEARNED.weights;
+      const Q = yield* index(rows.length, i => rows[i].f), H = yield* index(rec.length, i => feats(rec[i].heading || "", use ? ph[i] : undefined, df)), T = yield* index(rec.length, i => feats((rec[i].heading || "") + " " + rec[i].text, use ? pt[i] : undefined, df)), W = LEARNED.weights;
       return { at, fit: (q, found, card) => {
         const v = vec(feats(q)), sim = near(Q, v, rows.length), hs = near(H, v, keys.length), ts = near(T, v, keys.length), top = keys.map(() => [0, 0, 0]), law = new Map();
         rows.forEach((x, i) => { const a = top[at.get(x.k)], s = sim[i]; if (s > a[0]) { a[2] = a[1]; a[1] = a[0]; a[0] = s; } else if (s > a[1]) { a[2] = a[1]; a[1] = s; } else if (s > a[2]) a[2] = s; });
@@ -452,8 +457,14 @@
         return keys.map((k, i) => [k, e[i] / sum]).sort((a, b) => b[1] - a[1]).slice(0, 5);
       } };
     };
+    // Works for about ms milliseconds; true once ready
+    function prepare(ms) {
+      if (fitIndex || !SETTINGS.matcher || !LEARNED) return true;
+      const end = Date.now() + ms; if (!fitSteps) fitSteps = fitBuild();
+      for (;;) { const s = fitSteps.next(); if (s.done) { fitIndex = s.value; fitSteps = null; return true; } if (Date.now() >= end) return false; }
+    }
     function learnedCard(q, t) {
-      if (!fitIndex) fitIndex = fitBuild();
+      prepare(Infinity);
       const found = t.retrieved.slice(0, 4).map(x => x[0] + "|" + x[1]), first = found[0], old = t.choices || null;
       const fit = fitIndex.fit(q, found, old ? old.map(c => c.section) : []), p = (fit.find(x => x[0] === first) || [0, 0])[1];
       t.fit = fit.map(([k, x]) => [k, +x.toFixed(3)]);
@@ -1262,7 +1273,7 @@
       return { cases: n, pass: ok, answered_expected: ans.length, answered_with_citation: ansOk, with_sections: withSec.length,
         cites_expected_section: secOk, unknown_expected: ref.length, unknown_refused: refOk, invented_citations: inv };
     }
-    return { run, runAI, runCases, runCasesAI, metrics, settings: SETTINGS, checkCitations, checkAIText, numbersIn, subsections,
+    return { run, prepare, runAI, runCases, runCasesAI, metrics, settings: SETTINGS, checkCitations, checkAIText, numbersIn, subsections,
       cmaDeadline, holidaysFor, easter, byKey: (law, ref) => byKey.get(law + "|" + ref), isTermination, landForum, estateCourt, quote, buildDocument, templates: () => TPL };
   }
   root.SheriaEngine = { create, detectLang, detectTopics };

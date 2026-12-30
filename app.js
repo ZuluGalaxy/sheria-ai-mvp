@@ -545,6 +545,8 @@
       S = window.SheriaShape.makeShaper(D.registry, window.SHERIA_SW, D.guides);
       if (window.SheriaCma && D.regions && D.forms) CMA = window.SheriaCma.make({ engine: E, regions: D.regions, forms: D.forms.forms, shaper: S });
     } catch (e) { $("loading-text").textContent = T.sw.failed + " / " + T.en.failed; return; }
+    // The learned matcher gets ready in short slices, so the page stays responsive while someone reads or types
+    setTimeout(function slice() { if (E.prepare && !E.prepare(12)) setTimeout(slice, 30); }, 800);
     document.querySelectorAll(".lang button").forEach(function (b) { b.addEventListener("click", function () { lang = b.getAttribute("data-lang"); applyLang(); }); });
     $("back").addEventListener("click", function () { if (route) { routeBack(); return; } topic = null; show("home"); applyLang(); });
     $("home-form").addEventListener("submit", function (e) { e.preventDefault(); var v = $("home-ask").value; $("home-ask").value = ""; openChat(null); ask(v); });
