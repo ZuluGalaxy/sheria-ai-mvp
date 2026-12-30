@@ -319,9 +319,12 @@
   }
   function referralCard(r) {
     var t = T[r.lang] || T[lang], card = el("div", "bubble card referral");
-    if (r.message) card.appendChild(el("p", null, r.message));
+    // The self-harm messages (empty next step): one step to a line, easier to follow in distress
+    if (r.message) (r.next_step && r.next_step.text === "" ? r.message.split(/(?<=\.)\s+/) : [r.message]).forEach(function (s) { card.appendChild(el("p", null, s)); });
     if (r.next_step && r.next_step.text) card.appendChild(el("p", "next", r.next_step.text));
-    var adv = el("button", "dark tap", t.advocate); adv.type = "button"; adv.addEventListener("click", function () { openSheet("advocate"); }); card.appendChild(adv);
+    var adv = el("button", "dark tap", t.advocate); adv.type = "button"; adv.addEventListener("click", function () { openSheet("advocate"); });
+    // Someone who may harm themselves is not offered an advocate: the engine leaves the legal next step empty on purpose
+    if (!r.next_step || r.next_step.text !== "") card.appendChild(adv);
     return botRow(card);
   }
   // The founder's choice (29 Dec): two or three topics fit almost equally, so the person says which is meant. Buttons stay, so another can be opened

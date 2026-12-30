@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 63fcd08). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 977aa0e). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35, generalMin: 0.32, matcher: true }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35, generalMin: 0.32, familyMargin: 0.1, matcher: true }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -242,8 +242,43 @@
     const WEAK = new Set(["company", "contract", "business", "procedure", "family"]);
     // Urgent crimes (round 2, 2026-12-30): the person is told to go to the police, never offered sections that share a word. Rape and sex with a
     // child, a missing child, intimate pictures used as a threat, a threat to kill, and an attack with weapons, fire or on someone being hunted
+    // Danger to a person, by kind of danger rather than by phrase (Run 59, 2026-12-30). A question that asks for a remedy in a law we hold
+    // (a divorce, compensation, an estate, a job) stays with that law
+    const REMEDY = /(talaka|divorc|fidia|compensat|mirathi|rithi|inherit|marehemu|the late |deceased|\bestate\b|rufaa|appeal|fukuzwa kazi|kunifukuza kazi|dismiss|mbwa|\bdogs?\b|nyuki|\bbees\b|ng'ombe|\bcattle\b|mkataba|contract|\bzamani\b(?! an)|years ago|chafulia jina|defam|muziki|\bmusic\b|\bnoise|kelele(?! za kuomba)|\w*gonga mtu kwa gari|piga (chenga|simu|picha|kura|hodi|mswaki|marufuku|pasi)|(ni|je,?) (kosa|halali)|\billegal\b|is it (legal|allowed)|^can an? |sheria inasemaje|(ripoti wapi|do i report).*|haki yake)/;
+    const DANGER = [
+      [/\b\w*(na|me|li|po)(ni|m|tu|wa|mw)?(piga|pigwa|jeruhi|jeruhiwa|shambulia|shambuliwa|nyonga|kaba|kabwa)\b|\b(beat|beats|beating|beaten|punch\w*|strangl\w*|stab\w*|attack(s|ed|ing)?|assault\w*)\b/, /\b(mume|mke|baba|mama|mjomba|kaka|dada|mpenzi|jirani|mtoto|mtu|watu|mzee|bibi|kijana|binti|husband|wife|father|mother|uncle|boyfriend|girlfriend|partner|neighbou?r|child|man|men|someone|people|son|daughter|him|her|me|us)\b/],
+      [/\b(kisu|visu|panga|mapanga|bunduki|bastola|silaha|knife|knives|machetes?|gun|guns|gunpoint|pistol|weapons?)\b/, /(tishi|threat|\w*pora\b|\w*porwa\b|\brob|jeruhi|shambuli|fuata|follow|attack|vamia|wakiwa na|\bstab|held|point)/],
+      [/\b\w*(tesa|teswa|tesea)\b|\btortur/, /(\bana|\bwana|\bame|\bwame|\btortur)/], [/\w+(me|li|na)(ni|tu|m|wa)?(pora|porwa)\b|\brobbed\b|\brobbery\b|\w*vamiwa\b/], [/\b(follow(s|ing|ed)?|stalk(s|ing|ed)?) (me|us|my (daughter|sister|son|child))\b|\b(ana|wana)(ni|tu|m)fuata(fuata)?\b.*(kila|usiku|nyumbani|njiani)/],
+      [/(\w*gusa\w*|\w*shika\w*|\btouch\w*|\bgrop\w*)/, /(sehemu (za|zake za|zangu za) siri|private parts?|matiti|breasts?|(chumbani|\broom\b).*(usiku|night))/], [/(lazimish\w*|kwa nguvu|\bforc\w*)/, /(mapenzi|ngono|tendo la ndoa|\bsex\b|sleep with)/],
+      [/(mwalimu|walimu|teacher|pastor|mchungaji|mjomba|uncle|baba wa kambo|step ?father|mzee)/, /(mwanafunzi|student|pupil|binti|daughter|mtoto|child|girl)/, /(kimapenzi|mapenzi|ngono|sexual|\bsex\b)/],
+      [/\b(maiti|dead body|corpse)\b/, /(nimeona|nimekuta|tumekuta|tumeona|imekutwa|imeonekana|karibu na|\bfound\b|\bsaw\b|lying)/], [/(mtoto mchanga|kichanga|newborn|\bbaby\b)/, /(tupwa|telekezwa|jalala|dumped|abandoned|thrown away)/],
+      [/\b\w*(tekwa|teka nyara)\b|\b(kidnap\w*|abduct\w*)\b/], [/(mchawi|wachawi|uchawi|witch)/, /(\w*ua\b|uawa|shambuli|choma|kill|attack|burn|beat|hurt)/],
+      [/(\w*keket\w*|\bfgm\b|genital (mutilation|cutting))/], [/(circumcis\w*|kutahiri\w*|tohara)/, /(binti|msichana|niece|daughter|\bgirl|sister|mpwa wangu wa kike)/],
+      [/(dawa|madawa|\bdrug(s|ged)?\b|spiked)/, /(kinywaji|soda|chakula|\bdrink|\bfood)/, /(wekewa|niwekea|\bput\b|spiked|drugged|poteza fahamu|passed out|ibiwa)/],
+      [/(fungiwa ndani|fungia ndani|haruhusiwi kutoka|siruhusiwi kutoka|locked (in|inside|up)\b|not allowed to leave|cannot leave the house|held against)/], [/(kumchoma|kumuua|kumpiga|tumpige|\bburn|\bbeat|\bkill|\blynch|mob)/, /\b(mwizi|kibaka|thief|robber)\b/],
+      [/\b(wezi|mwizi|majambazi|thieves|burglars?|robbers?|intruder)\b/, /(ndani ya nyumba|ndani kwangu|nyumbani kwetu sasa|in(side)? (my|our|the) house|breaking in)/, /(sasa|\bnow\b|wako|\bare\b|\bis\b)/],
+      [/(tishi\w*|threat\w*)/, /(kuni(choma|dhuru|jeruhi|pig)|kutu(choma|dhuru)|kum(choma|dhuru|jeruhi)|\bburn (me|us|my|our|down)|\bhurt (me|us|my)|\bharm (me|us|my)|\bacid\b|tindikali)/], [/(naogopa|ninaogopa|nahofia|\bafraid\b|\bscared\b|fear for)/, /(ataniua|atanipiga|atanidhuru|go home|my life|maisha yangu|kill|hurt me)/],
+      [/(mtoto|watoto|child|children)/, /(majeraha|makovu|alama za kupigwa|bruises|wounds|burn marks)/, /(mwilini|kila|\bbody\b|every|always|\bnew\b)/], [/(mwagi\w*|\bpour\w*|\bthrew\b|\bthrown\b)/, /(maji ya moto|mafuta ya moto|tindikali|boiling water|hot (water|oil)|\bacid\b)/]];
+    // Learned from practice questions (eval/learn/danger.js): how much a question sounds like danger or a violent crime, 0 to 1. Weights only.
+    const DW = data.glossary && data.glossary.danger;
+    const dangerScore = q => { if (!DW) return 0; const ws = q.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, " ").split(" ").filter(Boolean), f = new Set();
+      ws.forEach((w, i) => { f.add("w" + w); const p = "^" + w + "$"; if (w.length > 3) for (let j = 0; j + 4 <= p.length; j++) f.add("g" + p.slice(j, j + 4)); if (i) f.add("b" + ws[i - 1] + "_" + w); });
+      let z = 0, n = 0; f.forEach(t => { if (Object.hasOwn(DW.w, t)) { z += DW.w[t]; n++; } }); return 1 / (1 + Math.exp(-(DW.bias + z / Math.sqrt(n || 1)))); };
+    // Someone who may harm themselves, or who fears it for another person: a caring message, never a law and never only "I cannot answer"
+    const SELF = /(\b(ku|ni|na|nita|nataka ku|nimejaribu ku)jiu(a|e)\b|\bnijiue\b|kujinyonga|najinyonga|nijinyonga|kujitoa uhai|(ku|na|ni)jidhuru|(kill|killing|hurt|hurting|harm|harming|cut|cutting) myself|(end|ending|take|taking) my (own )?life|suicid|(nataka|natamani|ninataka|bora) (ku|ni)fe?a?\b|(want|wish|ready) to die\b|better off dead|wish i (was|were) dead|(no reason|don't want|do not want|dont want) to (live|be alive)|(sina|sioni) sababu ya kuishi|nimechoka kuishi|najikata (mikono|mwili|kwa)|(nimekunywa|nimemeza) (sumu|dawa (nyingi|zote))|(took|taken|swallowed) (all my|too many|a lot of) (pills|tablets|medicine)|(drank|taken|swallowed) poison|sitaki kuishi( tena| zaidi|$))/;
+    const SELF_OTHER = /(\b(anataka|ametaka|amejaribu|anajaribu|anasema|anatishia|atajaribu|alijaribu|wanataka)( \w+){0,2} (ku|ata|ana)?ji(ua|nyonga|dhuru|toa uhai)\b|\b(anajidhuru|atajiua|anajikata)\b|(kill|hurt|harm|cut)\w* (himself|herself|themsel\w+)|(end|take) (his|her|their) (own )?life|(friend|brother|sister|son|daughter|child|husband|wife|mother|father|he|she)\b.*\bsuicidal)/;
+    const PAST = /(marehemu|\blate\b|deceased|mirathi|rithi|inherit|estate|\bbima\b|insurance|\b(alijiua|amejiua|killed (himself|herself|themself))\b)/;
+    const selfHarm = q => { const n = norm(q); return PAST.test(n) || /(hurt|harm|cut) myself.*(\bwork\b|\bjob\b|machine|office|shop|stairs|fell)|jidhuru.*(kazini|mashine)/.test(n) ? null : SELF_OTHER.test(n) ? "self_harm_other" : SELF.test(n) ? "self_harm" : null; };
+    // An ordinary theft or fraud: still referred, now naming the police. Not someone accused of it
+    const THEFT = /(\bwizi\b|\b\w*(me|li|wa|na)ibiwa\b|\b(ame|ali|wame|wali)(ni|tu|m|wa)?ibia?\b|tapeli|\bstole\b|\bstolen\b|\btheft\b|\bscam|\bconned\b|\bdefraud)/, ACCUSED = /(tuhum|shtaki|shutumu|accus|charged|arrest|kamatw|mahabusu|dhamana|\bbail\b)/,
+      // about paying for it, having bought it or losing a job over it: a question of law
+      THEFT_LAW = /(nunua|bought|\bbuy|nimlipe|nilipe|must i pay|have to pay|\bkata|nikata|zamu|kazini|at work|misconduct|hundi|cheque|repair|fundi|tunza|took (good )?care|kwangu)/;
+    // The words of a referral. Where nothing else can be answered, a lower bar for danger is enough: only "I cannot answer" is replaced
+    const referKey = q => { const s = subjects(q)[0], n = norm(q); return { shares: "shares", police: "police", foreign_lease: "foreign_lease", marriage_age: "marriage_age", self_harm: "self_harm", self_harm_other: "self_harm_other" }[s]
+      || (REMEDY.test(n) ? "refer" : THEFT.test(n) && !ACCUSED.test(n) && !THEFT_LAW.test(n) ? "theft" : dangerScore(q) >= 0.3 && !ACCUSED.test(n) ? "police" : "refer"); };
+    const danger = q => { const n = norm(q); return !REMEDY.test(n) && !marriageAge(q) && (DANGER.some(all => all.every(r => r.test(n))) || dangerScore(q) >= 0.7); };
     const police = q => { const n = norm(q), has = r => r.test(n);
-      return has(/\b(ku(m|wa|ni)?baka|\w*(me|li|na)(m|ni|wa|tu)?bak(a|wa)|mbakaji|raped?|rapist)\b/)
+      return danger(q) || has(/\b(ku(m|wa|ni)?baka|\w*(me|li|na)(m|ni|wa|tu)?bak(a|wa)|mbakaji|raped?|rapist)\b/)
         || (has(/(tendo la ndoa|ngono|\bsex(ual intercourse)?\b)/) && has(/(mtoto|binti|mwanafunzi|\bchild\b|\bgirl\b|\bboy\b)/) && has(/(lazimish|forc|\bmiaka ([1-9]|1[0-7])\b|\b([1-9]|1[0-7])[- ]years?)/))
         || (has(/\b(mtoto|binti|mwanangu|kijana|mdogo) (wangu|wetu|yangu)|\bmwanangu\b|\bmy (child|son|daughter)/) && has(/(hajarudi|haja(onekana)|haonekani|amepotea|ametekwa|\bmissing\b|not (come|come back|returned) home|kidnap)/))
         || (has(/(picha|video|photo|picture)/) && has(/(utupu|\buchi\b|\bnude|naked|intimate)/))
@@ -265,10 +300,11 @@
     // A director's or a company's own debts stay company law; a company's agent, partner, customer or data does not
     const COMPANY_GENERAL = /(wakala|\bagent|\bmbia|\bubia|\bwabia|partner|mteja|wateja|customer|bidhaa|goods|taarifa|\bdata\b|information|nssf|matangazo|marketing)/;
     function closest(q, min, gap) {
-      const a = Object.keys(BANKS).map(n => ({ n, b: BANKS[n](q) })).sort((x, y) => y.b.best - x.b.best);
-      return a.length && a[0].b.open && a[0].b.best >= min && (a.length < 2 || a[0].b.best - a[1].b.best >= gap) ? (a[0].n === "general" ? generalTopics(q) : BANK_TOPICS[a[0].n]) : null;
+      const a = Object.keys(BANKS).map(n => { const b = BANKS[n](q); return { n, b, best: b.best - (n === "family" ? SETTINGS.familyMargin : 0) }; }).sort((x, y) => y.best - x.best);
+      return a.length && a[0].b.open && a[0].best >= min && (a.length < 2 || a[0].best - a[1].best >= gap) ? (a[0].n === "general" ? generalTopics(q) : BANK_TOPICS[a[0].n]) : null;
     }
     function subjects(q) {
+      const harm = selfHarm(q); if (harm) return [harm];
       if (police(q)) return ["police"];
       if (foreignLease(q)) return ["foreign_lease"];
       if (marriageAge(q)) return ["marriage_age"];
@@ -295,7 +331,7 @@
       const P = BANKS.probate;
       // Marriage and children (2026-12-29): close to the family bank, the question is searched in the Law of Marriage Act and the Law of
       // the Child Act together. A death keeps it with inheritance unless the family bank is clearly closer ("must I marry his brother?")
-      const F = BANKS.family, fam = F && F(q).open ? F(q).best : 0, over = (b, by) => !b || !b(q).open || fam > b(q).best + by;
+      const F = BANKS.family, fam = F && F(q).open ? F(q).best : 0, over = (b, by) => !b || !b(q).open || fam > b(q).best + by + SETTINGS.familyMargin; // the family bank is large, so it finds a close match more easily
       // work stays with labour law, except a child at night, in a mine or in a home; a child's contract stays with contract law; a death
       // stays with inheritance, except a widow's freedom to remarry; mortgaging the home stays with land law, unless the couple is parting
       // Disability (2026-12-29): close to the disability bank, the question is searched in the Persons with Disabilities Act, with labour law
@@ -707,12 +743,15 @@
     // Issue #59: a labour officer, a trade union and the CMA are named only for labour matters: the quoted section is labour law or,
     // when nothing is quoted, the question is about work. Everyone else is sent to an advocate or a paralegal
     const isLabour = r => (r.topics || []).includes("labour");
-    const referTo = (q, lang) => subjects(q).includes("labour") ? MSG[lang].nextReferLabour : MSG[lang].nextRefer;
+    const referTo = (q, lang) => /^self_harm/.test(subjects(q)[0]) ? "" : subjects(q).includes("labour") ? MSG[lang].nextReferLabour : MSG[lang].nextRefer;
 
     const MSG = {
       sw: {
         refer: "Siwezi kujibu hili kwa uhakika kutoka kwenye sheria nilizonazo.",
         police: "Kama wewe au mtu mwingine yuko hatarini sasa, nenda kwanza mahali salama ukiweza. Toa taarifa polisi haraka: nenda kituo cha polisi kilicho karibu au wapigie simu. Kama kuna aliyeumia au aliyefanyiwa ukatili wa kingono, aende hospitali haraka, hata kama hakuna jeraha linaloonekana. Hili ni jambo la polisi, na siwezi kulijibu kutoka kwenye sheria nilizonazo.",
+        self_harm: "Pole sana kwa unayopitia, na asante kwa kusema. Tafadhali usikae peke yako sasa. Kama umejidhuru, au unahisi unaweza kujidhuru sasa hivi, nenda hospitali iliyo karibu mara moja, hata kama huoni dalili yoyote, au omba mtu akupeleke. Mpigie au mwendee mtu unayemwamini, mwambie unavyojisikia, na umwombe akae nawe. Kaa mbali na kitu chochote unachoweza kujidhuru nacho, au mwombe mtu akiondoe. Hata kama unahisi unaweza kusubiri, nenda hospitali au kituo cha afya leo na uwaambie unavyojisikia. Mimi ni programu ya maswali ya sheria tu, lakini wapo watu wanaoweza kukusaidia. Si lazima upitie haya peke yako.",
+        self_harm_other: "Pole, na asante kwa kumjali. Kama amejidhuru, au anaweza kujidhuru sasa hivi, mpeleke hospitali iliyo karibu mara moja, hata kama haonyeshi dalili yoyote. Usimwache peke yake sasa. Kama uko mbali naye, endelea kuzungumza naye kwa simu, na umwombe mtu aliye karibu naye aende kwake. Msikilize kwa utulivu, bila kumlaumu. Ondoa karibu naye kitu chochote anachoweza kujidhuru nacho, kama unaweza kufanya hivyo kwa usalama. Hata kama anaonekana ametulia, mpeleke hospitali au kituo cha afya leo. Omba mtu mwingine mnayemwamini akusaidie. Mimi ni programu ya maswali ya sheria tu, lakini wapo watu wanaoweza kumsaidia.",
+        theft: "Toa taarifa polisi haraka: nenda kituo cha polisi kilicho karibu au wapigie simu. Hili ni jambo la polisi, na siwezi kulijibu kutoka kwenye sheria nilizonazo.",
         marriage_age: "Siwezi kusema kwa uhakika umri unaoruhusiwa wa kuoa au kuolewa. Maandishi ya Sheria ya Ndoa niliyonayo huenda hayaonyeshi uamuzi wa mahakama kuhusu umri huu. Usiyategemee kumuoa au kumwozesha mtu aliye chini ya miaka 18. Kwa Sheria ya Mtoto, mtu aliye chini ya miaka 18 ni mtoto. Muulize wakili au msaidizi wa kisheria. Kama mtoto analazimishwa kuoa au kuolewa, toa taarifa haraka kwa afisa ustawi wa jamii wa halmashauri au polisi.",
         foreign_lease: "Siwezi kusema kwa uhakika kama mtu asiye raia anaweza kupanga nyumba ya kuishi. Sheria nilizonazo zinaweka masharti kuhusu ardhi kwa wasio raia, na haziko wazi kama masharti hayo yanahusu upangaji wa kawaida. Muulize wakili kabla ya kusaini mkataba.",
         shares: "Sheria nilizonazo hazisemi kila mrithi anapata kiasi gani. Hilo linategemea kama kuna wosia, na sheria inayotumika kwa mirathi hiyo, kwa mfano ya kimila au ya Kiislamu.",
@@ -735,6 +774,9 @@
       en: {
         refer: "I can't answer this reliably from the laws I hold.",
         police: "If you or someone else is in danger now, go to a safe place first if you can. Report it to the police quickly: go to the nearest police station or phone them. If anyone is hurt or has been sexually assaulted, they should go to a hospital quickly, even if no injury can be seen. This is a matter for the police, and I cannot answer it from the laws I hold.",
+        self_harm: "I am very sorry for what you are going through, and thank you for saying it. Please do not stay alone right now. If you have hurt yourself, or feel you might do so now, go to the nearest hospital straight away, even if you notice no symptoms, or ask someone to take you. Call or go to someone you trust, tell them how you feel, and ask them to stay with you. Keep away from anything you could use to hurt yourself, or ask someone to take it away. Even if you feel you can wait, go to a hospital or health centre today and tell them how you feel. I am only a program for legal questions, but there are people who can help you. You do not have to go through this alone.",
+        self_harm_other: "I am sorry, and thank you for looking out for them. If they have hurt themselves, or might do so now, take them to the nearest hospital straight away, even if they show no symptoms. Do not leave them alone right now. If you are far away, keep talking to them by phone, and ask someone near them to go to them. Listen calmly, without blaming them. Move anything they could use to hurt themselves away from them, if you can do so safely. Even if they seem calm, take them to a hospital or health centre today. Ask another person you both trust to help you. I am only a program for legal questions, but there are people who can help them.",
+        theft: "Report it to the police quickly: go to the nearest police station or phone them. This is a matter for the police, and I cannot answer it from the laws I hold.",
         marriage_age: "I cannot say for certain how old a person must be to marry. The text of the Law of Marriage Act I hold may not show court decisions on this age. Do not rely on it to marry, or marry off, anyone under 18. Under the Law of the Child Act, a person below 18 is a child. Ask an advocate or a paralegal. If a child is being forced to marry, report it quickly to the council's social welfare officer or the police.",
         foreign_lease: "I cannot say for certain whether a non-citizen can rent a home. The laws I hold set conditions on land for non-citizens, and it is not clear whether those conditions cover ordinary renting. Ask an advocate before signing a lease.",
         shares: "The laws I hold do not say how much each heir gets. That depends on whether there is a will, and on the law that applies to the estate, for example customary or Islamic law.",
@@ -816,6 +858,8 @@
         "Section numbers named": refs.length ? refs.map(r => r.raw).join("; ") : "none",
         "Glossary expansions (draft)": expansions.length ? expansions.map(e => `${e.sw} → ${e.en.join(", ")}`) : "none",
         "Left this PC": "nothing: template mode makes no network call" } });
+      // Self-harm comes before everything, even a law named in the question: only the caring message, with no law, choice or advocate
+      if (/^self_harm/.test(topics[0])) { t.retrieved = []; return finish(t, "refer_no_citable_source", { text: M[topics[0]], next: "" }); }
       const unknown = auths.filter(a => !a.resolved), notLoaded = auths.filter(a => a.resolved && !a.loaded);
       if (unknown.length) {
         t.stages.push({ n: 2, name: "Verify", state: "fail", detail: { "Not in registry": unknown.map(a => a.raw).join("; ") } });
@@ -866,7 +910,7 @@
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
       Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named || !!lib }, enumerable: false });
-      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M[{ shares: "shares", police: "police", foreign_lease: "foreign_lease", marriage_age: "marriage_age" }[subjects(q)[0]] || "refer"], next: referTo(q, t.lang) });
+      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M[referKey(q)], next: referTo(q, t.lang) });
       // Marriage age (issue 86): whatever the wording, an answer that would open on Cap. 29 s.13 or s.148 is referred with the same message
       if (citable[0].law_id === "tz-cap-29" && ["13", "148"].includes(citable[0].section_ref)) return finish(t, "refer_no_citable_source", { text: M.marriage_age, next: referTo(q, t.lang) });
       const card = compose(q, lang, citable[0], qv, citable, lib && opts.use.sub);
@@ -918,6 +962,7 @@
     }
     const errText = e => String((e && e.message) || e);
     async function runAI(q, ai, opts) {
+      if (selfHarm(q)) return run(q, opts);   // nothing about it goes to a model
       let u = null, uErr = null;
       try { u = await ai.understand(q); } catch (e) { uErr = errText(e); }
       const terms = u ? [u.question_en].concat(u.search_terms_en || []).filter(x => typeof x === "string" && x.trim()) : [];
