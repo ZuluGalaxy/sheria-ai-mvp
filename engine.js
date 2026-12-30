@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 2e6d0d0). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit b7ef25e). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -145,7 +145,7 @@
     "ibiwa", "tapeli", "filis", "jeruhi", "meumia", "kaumia", "liumia", "yeumia", "gongwa"]);   // Run 26: "imefilisiwa", "iliyofilisika", "mfilisi" (wound up, insolvent, liquidator)
   const HURT = ["ajali", "jeraha", "majeraha", "jeruhi", "umejeruhi", "meumia", "kaumia", "liumia", "kuumia", "waumia", "yeumia", "kilema", "gongwa", "injur", "accident"];
   const CRIME = ["bakwa", "ubakaji", "kubaka", "rape", "raped", "wizi", "aliiba", "ameiba", "polisi", "police", "arrested", "mauaji", "murder", "theft", "stolen", "robbed", "scammed", "kuniua", "kumuua", "kutuua", "kulawiti", "alilawiti", "ibiwa", "tapeli"];
-  const wordHit = (words, w) => words.some(x => INFIX.has(w) ? x.includes(w) : x.startsWith(w));
+  const wordHit = (words, w) => words.some(x => INFIX.has(w) ? x.includes(w) && !(w === "ibiwa" && x.includes("haribiwa")) : x.startsWith(w));   // "zimeharibiwa" (damaged) is not "zimeibiwa" (stolen)
   // Run 26: the company subject is a setting (companyGate). Built off because it answered real case R-059 (an evidence question from a
   // company suing a bank) from Cap. 212 s.291 instead of referring it; switched on by the founder on 2026-12-16, accepting that loss
   // (issue #49). Off, company words are the business subject again, which has no law, so such questions are referred
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35 }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35, generalMin: 0.32 }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -253,12 +253,20 @@
     // Everyday subjects whose law is not held for answers (second round, 2026-12-30). NOT_HELD is referred whatever else the question holds;
     // NOT_HELD_ALONE only when no subject we hold is recognised, because the same words turn up in land, work and estate questions
     const NOT_HELD = /(zanzibar|\bunguja|\bpemba\b|kibali (gani )?cha kazi|work permit|kibali cha kuishi|residence permit|pasipoti|passport|\bvisa\b|citizenship|\buraia\b|(ni|kuwa) raia wa tanzania|dhamana ya polisi|police bail|leseni ya udereva|driving licen|((shule|chuo)\w* (\w+ ){0,2}\w*(me|li)(m|wa)?(fukuza|kataa)\w* (\w+ ){0,2}(mtoto|mwanafunzi|binti|cheti)))/;
-    const NOT_HELD_ALONE = /(\bkamari|kubeti|\bbetting|gambl|\w*gonga (mtu|gari)|polisi|\bpolice|dhamana|\bbail\b|mahabusu|\barrest|\bjela|fungwa|\bprison|\bjail|\bmurder|\btheft\b|\bbangi\b|cannabis|\bbunduki|\bgun\b|trafiki|traffic|seatbelt|helmeti|\bnida\b|cheti cha kuzaliwa|birth certificate|\bvat\b|\btra\b|\bkodi ya mapato|\bincome tax|\bushuru|trademark|hakimiliki|copyright|tanesco|\bumeme\b|bili ya maji|water bill|electricity|airline|\bndege\b|kupiga kura|\bvote\b|uchaguzi mkuu|general election|maandamano|kuandamana|\bprotest|rushwa|corruption|\bbribe|uvuvi|fishing licen|\bmining\b|kuwinda|wildlife|\bdrone|hacked|facebook|whatsapp|instagram|abortion|kutoa mimba|upasuaji|surgery)/;
+    const NOT_HELD_ALONE = /(tiktok|youtube|\bamenirekodi|recorded me|matokeo ya mtihani|mtihani wa taifa|baraza la mitihani|exam results?|leseni ya biashara|business licen[cs]e|\bfigo\b|kidney|\bdawa\b|\bvvu\b|\bhiv\b|\bgongana\b|crashed|mgambo|salio|airtime|\bkamari|kubeti|\bbetting|gambl|\w*gonga (mtu|gari)|polisi|\bpolice|dhamana|\bbail\b|mahabusu|\barrest|\bjela|fungwa|\bprison|\bjail|\bmurder|\btheft\b|\bbangi\b|cannabis|\bbunduki|\bgun\b|trafiki|traffic|seatbelt|helmeti|\bnida\b|cheti cha kuzaliwa|birth certificate|\bvat\b|\btra\b|\bkodi ya mapato|\bincome tax|\bushuru|trademark|hakimiliki|copyright|tanesco|\bumeme\b|bili ya maji|water bill|electricity|airline|\bndege\b|kupiga kura|\bvote\b|uchaguzi mkuu|general election|maandamano|kuandamana|\bprotest|rushwa|corruption|\bbribe|uvuvi|fishing licen|\bmining\b|kuwinda|wildlife|\bdrone|hacked|facebook|whatsapp|instagram|abortion|kutoa mimba|upasuaji|surgery)/;
     // Round 2 (2026-12-30): the topic bank closest to the question, if it is open, at least `min` close and `gap` closer than every other bank
     const BANK_TOPICS = { labour: ["labour"], land: ["land"], probate: ["probate"], debt: ["debt", "contract"], family: ["family", "child"], disability: ["disability"], safety: ["injury", "safety"] };
+    // Everyday questions outside the seven topics (round 2, 2026-12-30): one bank over several laws, so the subject is that of the law whose
+    // section is closest. Appeals from primary courts have no subject of their own in the word search: only the bank's sections are used
+    const GENERAL_TOPICS = { "tz-cap-214": ["goods", "contract"], "tz-cap-345": ["contract"], "tz-cap-44": ["platform"], "tz-cap-341": ["platform"], "tz-cap-50": ["social"], "tz-cap-11": ["procedure"] };
+    const GENSIDE = new Set(["contract", "goods", "platform", "social", "procedure", "business", "company", "debt"]);
+    const generalTopics = q => { const o = [...BANKS.general(q).out].sort((x, y) => y[1] - x[1])[0]; return GENERAL_TOPICS[o[0].split("|")[0]] || ["contract"]; };
+    const generalBest = q => { const G = BANKS.general; return !!G && G(q).open && Object.keys(BANKS).every(n => n === "general" || !BANKS[n](q).open || BANKS[n](q).best < G(q).best); };
+    // A director's or a company's own debts stay company law; a company's agent, partner, customer or data does not
+    const COMPANY_GENERAL = /(wakala|\bagent|\bmbia|\bubia|\bwabia|partner|mteja|wateja|customer|bidhaa|goods|taarifa|\bdata\b|information|nssf|matangazo|marketing)/;
     function closest(q, min, gap) {
       const a = Object.keys(BANKS).map(n => ({ n, b: BANKS[n](q) })).sort((x, y) => y.b.best - x.b.best);
-      return a.length && a[0].b.open && a[0].b.best >= min && (a.length < 2 || a[0].b.best - a[1].b.best >= gap) ? BANK_TOPICS[a[0].n] : null;
+      return a.length && a[0].b.open && a[0].b.best >= min && (a.length < 2 || a[0].b.best - a[1].b.best >= gap) ? (a[0].n === "general" ? generalTopics(q) : BANK_TOPICS[a[0].n]) : null;
     }
     function subjects(q) {
       if (police(q)) return ["police"];
@@ -323,13 +331,26 @@
       // together. Pay, a house and a company stay with their own law, unless a court or a debtor is named ("can the court take the debt from
       // his salary?") and the debt bank is the closer one, or the company is a lender. Stolen or swindled money is a crime, not a debt
       const suit = /(hukumu|mahakama|mdaiwa|\bcourt\b|judgment|debtor)/.test(norm(q)), closer = b => !b || D(q).best > b(q).best;
-      if (D && D(q).open && D(q).best >= SETTINGS.bankOpen && !/(ibiwa|tapeli|\bwizi\b|\bstole|scam|robbed)/.test(norm(q)) && !(t.includes("goods") && !t.includes("debt")) && !(t.includes("company") && !/(kampuni (ya|za) (mi?kopo|kukopesha)|(loan|lending|microfinance|finance) compan|saccos?|ushirika|amcos|cooperative)/.test(norm(q)))
+      if (D && D(q).open && D(q).best >= SETTINGS.bankOpen && !/((?<!har)ibiwa|tapeli|\bwizi\b|\bstole|scam|robbed)/.test(norm(q)) && !(t.includes("goods") && !t.includes("debt")) && !(t.includes("company") && !/(kampuni (ya|za) (mi?kopo|kukopesha)|(loan|lending|microfinance|finance) compan|saccos?|ushirika|amcos|cooperative)/.test(norm(q)))
         && !(L && L(q).open && L(q).best >= SETTINGS.bankOpen && !(suit && closer(L)))
         && t.every(x => WEAK.has(x) || DEBTSIDE.has(x) || (x === "labour" && suit && closer(BANK)) || (x === "land" && suit && closer(L))))
         return [...new Set(t.filter(x => x !== "labour" && x !== "land" && x !== "business" && x !== "company").concat("debt", "contract"))];
       // "dismissed from my job on a farm": work on land is labour when the labour bank is the closer one
       if (L && BANK && t.length === 2 && t.includes("labour") && t.includes("land") && BANK(q).open && BANK(q).best > L(q).best) return ["labour"];
       if (L && L(q).open && L(q).best >= SETTINGS.bankOpen && t.every(x => x === "land" || WEAK.has(x) || LANDSIDE.has(x) || (x === "labour" && !(BANK && BANK(q).open)))) return ["land"];
+      // Subjects the single words miss (round 2): a promise not to compete after leaving a job is contract law; a school, clinic or office
+      // passing on someone's records is data protection; a thing lent or hired that was damaged is bailment, even if the word is "accident"
+      if (BANKS.general && BANKS.general(q).best >= SETTINGS.bankMin) {
+        if (/((biashara|kazi) (kama hiyo|inayoshindana|ya ushindani)|kwa mshindani|non-?compet|for a competitor|competing business)/.test(nq) && /(mkataba|sharti|contract|clause|kuondoka|after (i )?leav)/.test(nq)) return ["contract"];
+        if (/(ripoti|taarifa|kumbukumbu|\brecords?\b|\breports?\b|results|matokeo|\bsiri\b)/.test(nq) && /(whatsapp|kundi la|kwenye kundi|sambaza|\bshared\b|\bposted\b|in a group|group chat|wazazi wengine|other parents)/.test(nq)) return ["platform"];
+        if (/(azim\w*|\blent\b|kodisha\w*|\bborrowed\b|hired out)/.test(nq) && /(gari|pikipiki|baiskeli|\bcar\b|\bbike\b|motorcycle)/.test(nq) && t.every(x => x === "accident" || GENSIDE.has(x)) && generalTopics(q)[0] === "contract") return ["contract"];
+      }
+      // The general bank is the closest of all and no main subject is named: the law of its closest section
+      if (BANKS.general && BANKS.general(q).best >= (t.length ? SETTINGS.bankOpen : SETTINGS.generalMin) && generalBest(q) && !(!t.length && NOT_HELD_ALONE.test(nq))) {
+        const g = generalTopics(q);
+        if (t.every(x => GENSIDE.has(x)) && (!t.includes("company") || COMPANY_GENERAL.test(nq))) return g;
+        if (g[0] === "social" && t.includes("social") && t.every(x => x === "labour" || x === "social")) return t;
+      }
       // One bank is clearly the closest: its subject, whatever single words pointed elsewhere
       const sure = SETTINGS.clearMin && !t.includes("crime") ? closest(q, SETTINGS.clearMin, SETTINGS.clearGap) : null;
       if (sure && !sure.some(x => t.includes(x))) return sure;
@@ -374,6 +395,8 @@
     const bankFor = (q, topics) => topics.includes("injury") || topics.includes("safety") ? (BANKS.safety && BANKS.safety(q).best >= SETTINGS.bankOpen ? BANKS.safety : null)
       : topics[0] === "disability" && BANKS.disability && BANKS.disability(q).best >= SETTINGS.bankOpen ? BANKS.disability
       : BANKS.family && topics.length <= 2 && topics.every(x => x === "family" || x === "child") && topics.length ? BANKS.family
+      : BANKS.general && topics.length && (topics.every(x => x === "goods" || x === "contract" || x === "platform" || x === "social" || x === "procedure") && !(BANKS.debt && BANKS.debt(q).open && BANKS.debt(q).best >= SETTINGS.bankOpen && BANKS.debt(q).best > BANKS.general(q).best)
+        || topics.includes("social") && topics.every(x => x === "labour" || x === "social") && generalBest(q)) ? BANKS.general
       : topics.length === 1 ? BANKS[topics[0]] || null
       : topics.includes("probate") && BANKS.probate && BANKS.probate(q).best >= SETTINGS.bankOpen ? BANKS.probate
       : topics.includes("debt") && !topics.includes("company") && BANKS.debt && BANKS.debt(q).open && BANKS.debt(q).best >= (/(nyumba|ardhi|kiwanja|shamba|house|\bland\b|\bplot)/.test(norm(q)) ? SETTINGS.bankOpen : SETTINGS.faintMin) ? BANKS.debt : null;
