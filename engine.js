@@ -1,4 +1,4 @@
-/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 4011288). */
+/* Sheria A.I. engine, copied unchanged from the Engine Prototype (commit 2e6d0d0). */
 /* The engine: Understand -> Verify -> Retrieve -> Answer and cite. Pure functions over the data;
    no page access, so eval/run_suite.js runs the same code outside the browser. */
 (function (root) {
@@ -182,7 +182,7 @@
 
   function create(data) {
     const CORPUS = data.corpus, REGISTRY = data.registry, GLOSSARY = (data.glossary && data.glossary.terms) || [];
-    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75 }, data.settings || {});
+    const SETTINGS = Object.assign({ k: 5, minScore: 0.04, topicGate: true, swForms: true, shortLen: 0, shortPow: 0, lawGate: true, denseW: 0, headW: 0, companyGate: true, governW: 1.6, bankW: 1, bankWords: 0.35, bankMin: 0.3, bankOpen: 0.5, askGap: 0.2, askLow: 0.6, askDiffer: 0.35, guessMin: 0.36, allMin: 0.75, clearMin: 0.7, clearGap: 0.2, faintMin: 0.35 }, data.settings || {});
     // Meaning-based (dense) scores, Run 22: an optional function question -> { "law_id|section_ref": cosine } from a multilingual
     // embedding model (retrieval/dense.py). Absent in template mode, so the file opened on its own searches by words only
     const DENSE = typeof data.dense === "function" ? data.dense : null;
@@ -240,11 +240,28 @@
     // A question that names no subject ("nimeambiwa nisije tena") or only a company or a contract is a labour question when it has a work
     // word and is close to one in the bank; anything else keeps the subject its own words give it
     const WEAK = new Set(["company", "contract", "business", "procedure", "family"]);
+    // Urgent crimes (round 2, 2026-12-30): the person is told to go to the police, never offered sections that share a word. Rape and sex with a
+    // child, a missing child, intimate pictures used as a threat, a threat to kill, and an attack with weapons, fire or on someone being hunted
+    const police = q => { const n = norm(q), has = r => r.test(n);
+      return has(/\b(ku(m|wa|ni)?baka|\w*(me|li|na)(m|ni|wa|tu)?bak(a|wa)|mbakaji|raped?|rapist)\b/)
+        || (has(/(tendo la ndoa|ngono|\bsex(ual intercourse)?\b)/) && has(/(mtoto|binti|mwanafunzi|\bchild\b|\bgirl\b|\bboy\b)/) && has(/(lazimish|forc|\bmiaka ([1-9]|1[0-7])\b|\b([1-9]|1[0-7])[- ]years?)/))
+        || (has(/\b(mtoto|binti|mwanangu|kijana|mdogo) (wangu|wetu|yangu)|\bmwanangu\b|\bmy (child|son|daughter)/) && has(/(hajarudi|haja(onekana)|haonekani|amepotea|ametekwa|\bmissing\b|not (come|come back|returned) home|kidnap)/))
+        || (has(/(picha|video|photo|picture)/) && has(/(utupu|\buchi\b|\bnude|naked|intimate)/))
+        || has(/\b(ku(ni|tu|m)ua|wata(ni|tu)ua|ata(ni|tu)ua|kill (me|us|him|her)|threat\w* to kill)\b/)
+        || has(/(mapanga|\bmachetes?\b|(wame|ame|wana|ana)choma nyumba|kuchoma nyumba|burn(ed|t|ing)? (down )?(my|our) house)/)
+        || (has(/(albino|ualbino|zeruzeru)/) && has(/(winda|wamteke|watamteka|\bteka\b|hunt|kidnap|attack|shambuli)/)); };
     // Everyday subjects whose law is not held for answers (second round, 2026-12-30). NOT_HELD is referred whatever else the question holds;
     // NOT_HELD_ALONE only when no subject we hold is recognised, because the same words turn up in land, work and estate questions
-    const NOT_HELD = /(pasipoti|passport|\bvisa\b|citizenship|\buraia\b|(ni|kuwa) raia wa tanzania|dhamana ya polisi|police bail|leseni ya udereva|driving licen|((shule|chuo)\w* (\w+ ){0,2}\w*(me|li)(m|wa)?(fukuza|kataa)\w* (\w+ ){0,2}(mtoto|mwanafunzi|binti|cheti)))/;
+    const NOT_HELD = /(zanzibar|\bunguja|\bpemba\b|kibali (gani )?cha kazi|work permit|kibali cha kuishi|residence permit|pasipoti|passport|\bvisa\b|citizenship|\buraia\b|(ni|kuwa) raia wa tanzania|dhamana ya polisi|police bail|leseni ya udereva|driving licen|((shule|chuo)\w* (\w+ ){0,2}\w*(me|li)(m|wa)?(fukuza|kataa)\w* (\w+ ){0,2}(mtoto|mwanafunzi|binti|cheti)))/;
     const NOT_HELD_ALONE = /(\bkamari|kubeti|\bbetting|gambl|\w*gonga (mtu|gari)|polisi|\bpolice|dhamana|\bbail\b|mahabusu|\barrest|\bjela|fungwa|\bprison|\bjail|\bmurder|\btheft\b|\bbangi\b|cannabis|\bbunduki|\bgun\b|trafiki|traffic|seatbelt|helmeti|\bnida\b|cheti cha kuzaliwa|birth certificate|\bvat\b|\btra\b|\bkodi ya mapato|\bincome tax|\bushuru|trademark|hakimiliki|copyright|tanesco|\bumeme\b|bili ya maji|water bill|electricity|airline|\bndege\b|kupiga kura|\bvote\b|uchaguzi mkuu|general election|maandamano|kuandamana|\bprotest|rushwa|corruption|\bbribe|uvuvi|fishing licen|\bmining\b|kuwinda|wildlife|\bdrone|hacked|facebook|whatsapp|instagram|abortion|kutoa mimba|upasuaji|surgery)/;
+    // Round 2 (2026-12-30): the topic bank closest to the question, if it is open, at least `min` close and `gap` closer than every other bank
+    const BANK_TOPICS = { labour: ["labour"], land: ["land"], probate: ["probate"], debt: ["debt", "contract"], family: ["family", "child"], disability: ["disability"], safety: ["injury", "safety"] };
+    function closest(q, min, gap) {
+      const a = Object.keys(BANKS).map(n => ({ n, b: BANKS[n](q) })).sort((x, y) => y.b.best - x.b.best);
+      return a.length && a[0].b.open && a[0].b.best >= min && (a.length < 2 || a[0].b.best - a[1].b.best >= gap) ? BANK_TOPICS[a[0].n] : null;
+    }
     function subjects(q) {
+      if (police(q)) return ["police"];
       if (foreignLease(q)) return ["foreign_lease"];
       if (marriageAge(q)) return ["marriage_age"];
       if (NOT_HELD.test(norm(q)) && !/(ulemavu|mlemavu|walemavu|\bkiziwi|kipofu|albin|ualbino|disab|wheelchair|\bdeaf|\bblind)/.test(norm(q))) return ["not_held"];
@@ -256,6 +273,9 @@
       const plainly = /(\bosha\b|\bwcf\b|mashine|\bmachin|unsafe|usalama|\bajali|\w*umia\b|jeruhi|injur|accident|(fariki|amekufa|alikufa|\w*fia\b).*kazini|(died|killed) (at|on)|inspector|mkaguzi|wakaguzi|\bchoo\b|vyoo|toilet)/.test(wq);
       const atWork = /(\bkazi(ni)?\b|\bajira|mwajiri|waajiri|\bbosi|\bboss|mfanyakazi|wafanyakazi|kibarua|vibarua|kiwanda|viwanda|karakana|ujenzi|mgodi|machimbo|ofisi|\bosha\b|\bwcf\b|mfuko wa fidia|\bmashine|\bmachines?\b|\bthe fund\b|\b(work|works|worker|workers|working|workplace|workshop|job|employer|employers|employee|employees|staff|factory|site|osha|mine|office)\b)/.test(wq);
       if (/(\bbima (yangu |yake |yetu |ya )*(afya|gari)|(health|motor|car) insurance)/.test(wq) && !/(mwajiri|\bbosi|\bboss|employer)/.test(wq)) return ["not_held"];
+      // Money questions on law not held for answers (2026-12-30): tax, student loans, personal bankruptcy, a hospital holding a patient or a
+      // body for a bill, investment fraud, and violence or threats over a debt. Referred, never answered from a law that shares a word
+      if (moneyNotHeld(wq, atWork)) return ["not_held"];
       if (!atWork && /(supermarket|\bmall\b|\bshop\b|shopping|dukani|sokoni|barabarani|mgahawa|restaurant)/.test(wq) && /(\w*umia\b|jeruhi|vunjika|injur|\bhurt\b|broke|slipped|anguka|gongwa)/.test(wq)) return ["accident"];
       if (saf >= SETTINGS.bankOpen && atWork && !/(bima ya (afya|gari)|si (cha|vya|ya|la) kazini|health insurance|motor insurance)/.test(wq) && !t.includes("social") && away(BANK, plainly ? 0.15 : 0) && away(BANKS.debt) && away(BANKS.land) && away(BANKS.probate) && away(BANKS.family) && away(BANKS.disability))
         return t.includes("labour") ? ["injury", "safety", "labour"] : ["injury", "safety"];
@@ -283,7 +303,9 @@
       if (other && !t.length && H && H(q).open && /(wosia|\b(make|write|sign|wrote|left|leave) (a|his|her|my) will)/.test(norm(q))) return ["probate"];
       if (!other && dis >= SETTINGS.bankOpen && !t.some(x => ["injury", "social", "accident", "goods"].includes(x)) && farther(P) && farther(F) && farther(BANKS.land) && farther(BANKS.debt)) return t.includes("labour") || (BANK && BANK(q).open) ? ["disability", "labour"] : ["disability"];
       const nq = norm(q), kidWork = /(mtoto|watoto|binti|child|\bgirl\b|\bboy\b|year old)/.test(nq) && /(usiku|\bnight\b|mgodi|migodi|machimbo|\bmin(e|es|ing)\b|house ?girl|mfanyakazi wa ndani|\b1[0-2] at night)/.test(nq);
-      if (fam >= SETTINGS.bankOpen && !SHARE.test(nq) && (!t.includes("labour") || kidWork) && !(/(mkataba|contract)/.test(nq) && !/(ndoa|marri)/.test(nq)) && !(/(rehani|mortgag)/.test(nq) && !/(achana|talaka|divorc|separat)/.test(nq))
+      // a debtor putting property in a wife's name is about the debt, not the marriage
+      const dodging = /(owes? me|\bdebtor|mdaiwa|ninayemdai|anayedaiwa)/.test(nq) && /(property|assets?|\bmali\b)/.test(nq);
+      if (!dodging && fam >= SETTINGS.bankOpen && !SHARE.test(nq) && (!t.includes("labour") || kidWork) && !(/(mkataba|contract)/.test(nq) && !/(ndoa|marri)/.test(nq)) && !(/(rehani|mortgag)/.test(nq) && !/(achana|talaka|divorc|separat)/.test(nq))
         && (!t.includes("probate") || /(rithiwa na|nirithi(we)?\b|kunirithi|remarry|marry again|olewa tena|marry (my|his|her))/.test(nq)) && over(P, 0) && (kidWork || over(BANK, 0)) && over(BANKS.land, 0) && over(BANKS.debt, 0)
         && t.every(x => WEAK.has(x) || BESIDE.has(x) || x === "probate" || x === "labour")) return ["family", "child"];
       // "wametufukuza" after a death is an eviction, not a dismissal: labour law is left out unless a work word is there
@@ -301,13 +323,18 @@
       // together. Pay, a house and a company stay with their own law, unless a court or a debtor is named ("can the court take the debt from
       // his salary?") and the debt bank is the closer one, or the company is a lender. Stolen or swindled money is a crime, not a debt
       const suit = /(hukumu|mahakama|mdaiwa|\bcourt\b|judgment|debtor)/.test(norm(q)), closer = b => !b || D(q).best > b(q).best;
-      if (D && D(q).open && D(q).best >= SETTINGS.bankOpen && !/(ibiwa|tapeli|\bwizi\b|\bstole|scam|robbed)/.test(norm(q)) && !(t.includes("goods") && !t.includes("debt")) && !(t.includes("company") && !/(kampuni (ya|za) (mi?kopo|kukopesha)|(loan|lending|microfinance|finance) compan)/.test(norm(q)))
+      if (D && D(q).open && D(q).best >= SETTINGS.bankOpen && !/(ibiwa|tapeli|\bwizi\b|\bstole|scam|robbed)/.test(norm(q)) && !(t.includes("goods") && !t.includes("debt")) && !(t.includes("company") && !/(kampuni (ya|za) (mi?kopo|kukopesha)|(loan|lending|microfinance|finance) compan|saccos?|ushirika|amcos|cooperative)/.test(norm(q)))
         && !(L && L(q).open && L(q).best >= SETTINGS.bankOpen && !(suit && closer(L)))
         && t.every(x => WEAK.has(x) || DEBTSIDE.has(x) || (x === "labour" && suit && closer(BANK)) || (x === "land" && suit && closer(L))))
         return [...new Set(t.filter(x => x !== "labour" && x !== "land" && x !== "business" && x !== "company").concat("debt", "contract"))];
       // "dismissed from my job on a farm": work on land is labour when the labour bank is the closer one
       if (L && BANK && t.length === 2 && t.includes("labour") && t.includes("land") && BANK(q).open && BANK(q).best > L(q).best) return ["labour"];
       if (L && L(q).open && L(q).best >= SETTINGS.bankOpen && t.every(x => x === "land" || WEAK.has(x) || LANDSIDE.has(x) || (x === "labour" && !(BANK && BANK(q).open)))) return ["land"];
+      // One bank is clearly the closest: its subject, whatever single words pointed elsewhere
+      const sure = SETTINGS.clearMin && !t.includes("crime") ? closest(q, SETTINGS.clearMin, SETTINGS.clearGap) : null;
+      if (sure && !sure.some(x => t.includes(x))) return sure;
+      // Nothing recognised, or only "contract": the closest bank, even if it is not very close. A weak match is then offered as choices
+      if (SETTINGS.faintMin && t.every(x => x === "contract") && !NOT_HELD_ALONE.test(norm(q))) { const near = closest(q, SETTINGS.faintMin, 0); if (near) return near; }
       return t;
     }
     // Whether a non-citizen may rent a home is open: Cap. 113 s.19(2)(b), read literally, allows a lease only for approved investment.
@@ -327,6 +354,16 @@
         && /(\b(ku|a|wa|ni|na|ana|wana|nina|ange)?(pang(a|e|isha|ishe|ishwa|ishiwa)|mpangisha|mpangishia|wapangisha)\b|\b(rent|rents|renting|lease|leases|leasing)\b)/.test(n)
         && /(\bje\b|naweza|anaweza|wanaweza|ruhusiwa|\bhalali\b|\b(can|may|could|allowed|legal|permitted)\b)/.test(n)
         && !/(wekez|invest|(landlord|mwenye nyumba( wangu)?) (is|ni)\b)/.test(n); };
+    const moneyNotHeld = (n, atWork) => {
+      const has = r => r.test(n);
+      if (has(/\b(tra|vat)\b|\b(owe|owing|unpaid|pay|arrears of) (\w+ )?tax(es)?\b|deni la kodi ya (mapato|serikali)|kodi ya mapato/) && !has(/pango|\brent|\bnyumba\b|mwajiri|employer|\bpaye\b/)) return true;
+      if (has(/\bheslb\b|bodi ya mikopo|mkopo wa (chuo|elimu)|mikopo ya elimu ya juu|student loans?|higher education.*loan/)) return true;
+      if (has(/\b(bankrupt|bankruptcy|muflisi|mufilisi)\b/) && !has(/kampuni|compan|benki|\bbank\b|mwajiri|employer|guarant|dhamin|saccos?|ushirika|cooperative|amcos/)) return true;
+      if (has(/hospital|zahanati|kituo cha afya/) && has(/\b(bill|bili|gharama)\b/) && has(/\w*zuia\w*|\w*zuil\w*|release|discharge|detain|\bmwili\b|\bmaiti\b|\bbody\b|leave|kutoka/)) return true;
+      if (has(/\w*laghai\w*|\w*tapeli\w*|defraud|swindl|scam|ponzi|upatu/) && has(/wekez|invest|mtandaoni|online|crypto|bitcoin|forex|upatu|ponzi/)) return true;
+      const debt = has(/deni|\w*kop(o|a|esh)\w*|nisipolipa|sijalipa|\blender|\bloan|\bdebt|not paid|owe/);
+      return debt && !atWork && has(/\w*nipiga\b|\w*nipige\b|\w*nipig\w*|kunipiga|walinipiga|\bbeat(en)? me\b|\bbeat me\b|assault|kuniua|wataniua|kill me|hurt me/) && !has(/nipigia|kunipigia|simu/);
+    };
     const DEBTSIDE = new Set(["debt", "goods", "microfinance", "cooperative", "banking"]);
     const LANDSIDE = new Set(["debt", "goods", "banking"]);
     const BESIDE = new Set(["land", "debt", "child", "family"]);
@@ -339,7 +376,7 @@
       : BANKS.family && topics.length <= 2 && topics.every(x => x === "family" || x === "child") && topics.length ? BANKS.family
       : topics.length === 1 ? BANKS[topics[0]] || null
       : topics.includes("probate") && BANKS.probate && BANKS.probate(q).best >= SETTINGS.bankOpen ? BANKS.probate
-      : topics.includes("debt") && !topics.includes("company") && BANKS.debt && BANKS.debt(q).open && BANKS.debt(q).best >= SETTINGS.bankOpen ? BANKS.debt : null;
+      : topics.includes("debt") && !topics.includes("company") && BANKS.debt && BANKS.debt(q).open && BANKS.debt(q).best >= (/(nyumba|ardhi|kiwanja|shamba|house|\bland\b|\bplot)/.test(norm(q)) ? SETTINGS.bankOpen : SETTINGS.faintMin) ? BANKS.debt : null;
     // Choices (founder, 2026-12-29): when the two best sections score within askGap of each other, up to three are offered by an everyday
     // name, and the person picks. The pick comes back as opts.use and is answered like any other section, citation check included
     const LABELS = Object.assign({}, ...Object.values((data.glossary && data.glossary.questions) || {}).map(b => b.labels || {}));
@@ -598,6 +635,7 @@
     const MSG = {
       sw: {
         refer: "Siwezi kujibu hili kwa uhakika kutoka kwenye sheria nilizonazo.",
+        police: "Kama wewe au mtu mwingine yuko hatarini sasa, nenda kwanza mahali salama ukiweza. Toa taarifa polisi haraka: nenda kituo cha polisi kilicho karibu au wapigie simu. Kama kuna aliyeumia au aliyefanyiwa ukatili wa kingono, aende hospitali haraka, hata kama hakuna jeraha linaloonekana. Hili ni jambo la polisi, na siwezi kulijibu kutoka kwenye sheria nilizonazo.",
         marriage_age: "Siwezi kusema kwa uhakika umri unaoruhusiwa wa kuoa au kuolewa. Maandishi ya Sheria ya Ndoa niliyonayo huenda hayaonyeshi uamuzi wa mahakama kuhusu umri huu. Usiyategemee kumuoa au kumwozesha mtu aliye chini ya miaka 18. Kwa Sheria ya Mtoto, mtu aliye chini ya miaka 18 ni mtoto. Muulize wakili au msaidizi wa kisheria. Kama mtoto analazimishwa kuoa au kuolewa, toa taarifa haraka kwa afisa ustawi wa jamii wa halmashauri au polisi.",
         foreign_lease: "Siwezi kusema kwa uhakika kama mtu asiye raia anaweza kupanga nyumba ya kuishi. Sheria nilizonazo zinaweka masharti kuhusu ardhi kwa wasio raia, na haziko wazi kama masharti hayo yanahusu upangaji wa kawaida. Muulize wakili kabla ya kusaini mkataba.",
         shares: "Sheria nilizonazo hazisemi kila mrithi anapata kiasi gani. Hilo linategemea kama kuna wosia, na sheria inayotumika kwa mirathi hiyo, kwa mfano ya kimila au ya Kiislamu.",
@@ -619,6 +657,7 @@
       },
       en: {
         refer: "I can't answer this reliably from the laws I hold.",
+        police: "If you or someone else is in danger now, go to a safe place first if you can. Report it to the police quickly: go to the nearest police station or phone them. If anyone is hurt or has been sexually assaulted, they should go to a hospital quickly, even if no injury can be seen. This is a matter for the police, and I cannot answer it from the laws I hold.",
         marriage_age: "I cannot say for certain how old a person must be to marry. The text of the Law of Marriage Act I hold may not show court decisions on this age. Do not rely on it to marry, or marry off, anyone under 18. Under the Law of the Child Act, a person below 18 is a child. Ask an advocate or a paralegal. If a child is being forced to marry, report it quickly to the council's social welfare officer or the police.",
         foreign_lease: "I cannot say for certain whether a non-citizen can rent a home. The laws I hold set conditions on land for non-citizens, and it is not clear whether those conditions cover ordinary renting. Ask an advocate before signing a lease.",
         shares: "The laws I hold do not say how much each heir gets. That depends on whether there is a will, and on the law that applies to the estate, for example customary or Islamic law.",
@@ -750,7 +789,7 @@
       const citable = hits.filter(h => CITABLE.has(h.r.text_status)).map(h => h.r);
       // Kept off the trace (not enumerable) for the AI Answer step, which re-composes from the same retrieved sections
       Object.defineProperty(t, "_ctx", { value: { qv, citable, named: !!named || !!lib }, enumerable: false });
-      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M[{ shares: "shares", foreign_lease: "foreign_lease", marriage_age: "marriage_age" }[subjects(q)[0]] || "refer"], next: referTo(q, t.lang) });
+      if (!citable.length) return finish(t, "refer_no_citable_source", { text: M[{ shares: "shares", police: "police", foreign_lease: "foreign_lease", marriage_age: "marriage_age" }[subjects(q)[0]] || "refer"], next: referTo(q, t.lang) });
       // Marriage age (issue 86): whatever the wording, an answer that would open on Cap. 29 s.13 or s.148 is referred with the same message
       if (citable[0].law_id === "tz-cap-29" && ["13", "148"].includes(citable[0].section_ref)) return finish(t, "refer_no_citable_source", { text: M.marriage_age, next: referTo(q, t.lang) });
       const card = compose(q, lang, citable[0], qv, citable, lib && opts.use.sub);
